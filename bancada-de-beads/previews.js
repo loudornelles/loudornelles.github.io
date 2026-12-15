@@ -1,0 +1,293 @@
+import { drawBead, modelFor } from './beads.js';
+
+const PI = Math.PI;
+export const DEFAULT_THREAD_COLOR = '#978362';
+
+function resolvePieces(items) {
+  return items.flatMap((item, index) => {
+    const model = modelFor(item);
+    return model ? [{ index, model, color: item.color || model.color }] : [];
+  });
+}
+
+function surface(canvas) {
+  const bounds = canvas.getBoundingClientRect();
+  const width = bounds.width || canvas.width || 350;
+  const height = bounds.height || canvas.height || 255;
+  const ratio = bounds.width && bounds.height ? Math.min(window.devicePixelRatio || 1, 3) : 1;
+  const w = Math.max(1, Math.round(width * ratio));
+  const h = Math.max(1, Math.round(height * ratio));
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  return { ctx, width, height };
+}
+
+function ink(ctx, path, color, weight = 0.8) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = weight;
+  ctx.stroke(new Path2D(path));
+}
+
+function wash(ctx, path, color) {
+  ctx.fillStyle = color;
+  ctx.fill(new Path2D(path));
+}
+
+function drawThread(ctx, path, color, width) {
+  ctx.save();
+  ctx.translate(0, width * 0.45);
+  ctx.strokeStyle = 'rgba(64, 45, 34, 0.23)';
+  ctx.lineWidth = width * 1.22;
+  ctx.stroke(path);
+  ctx.restore();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke(path);
+
+  ctx.save();
+  ctx.translate(0, -width * 0.23);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+  ctx.lineWidth = width * 0.30;
+  ctx.stroke(path);
+  ctx.restore();
+}
+
+export function drawLine(canvas, items, selectedIndex, targetCm, { exporting = false, threadColor = DEFAULT_THREAD_COLOR } = {}) {
+  const { ctx, width, height } = surface(canvas);
+  const pieces = resolvePieces(items);
+  const length = pieces.reduce((sum, piece) => sum + piece.model.width, 0);
+  const above = pieces.reduce((max, { model }) => Math.max(max, model.height * (model.anchor ?? .5)), 0);
+  const below = pieces.reduce((max, { model }) => Math.max(max, model.height * (1 - (model.anchor ?? .5))), 0);
+  const inset = Math.min(32, width * 0.055);
+  const unit = Math.min((width - inset * 2) / Math.max(length, 1), height * 0.66 / Math.max(1, above + below), height * 0.049);
+  const midpoint = width / 2;
+  const sag = Math.min(7, height * 0.065);
+  const halfThread = Math.max(length, targetCm * 10) * unit / 2;
+  const edge = Math.max(0, midpoint - halfThread);
+  const bottom = height * 0.52 + (above - below) * unit / 2;
+  const threadY = x => bottom - sag * ((x - midpoint) / midpoint) ** 2;
+
+  ctx.save();
+  if (exporting) {
+    ctx.fillStyle = '#fbf6ef';
+    ctx.fillRect(0, 0, width, height);
+  }
+  const thread = new Path2D();
+  thread.moveTo(edge, threadY(edge));
+  thread.quadraticCurveTo(midpoint, 2 * bottom - threadY(edge), width - edge, threadY(edge));
+  drawThread(ctx, thread, threadColor, Math.max(1.35, unit * 0.43));
+
+  let cursor = midpoint - length * unit / 2;
+  const regions = [];
+  for (const { model, color, index } of pieces) {
+    const beadWidth = model.width * unit;
+    const beadHeight = model.height * unit;
+    const x = cursor + beadWidth / 2;
+    const y = threadY(x) + beadHeight * (.5 - (model.anchor ?? .5));
+    const angle = model.anchor ? 0 : Math.atan(-2 * sag * (x - midpoint) / (midpoint * midpoint));
+    if (index === selectedIndex && !exporting) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.roundRect(-beadWidth / 2 - 3, -beadHeight / 2 - 4, beadWidth + 6, beadHeight + 8, Math.min(10, beadWidth / 2));
+      ctx.fillStyle = 'rgba(172, 84, 104, .065)';
+      ctx.fill();
+      ctx.strokeStyle = '#b75f77';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([2.6, 2.6]);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawBead(ctx, model, color, x, y, beadWidth, beadHeight, angle);
+    regions.push({ x: cursor, y: y - beadHeight / 2, width: beadWidth, height: beadHeight, index });
+    cursor += beadWidth;
+  }
+  ctx.restore();
+  return regions;
+}
+
+// A front half-loop in millimetres. The side view has both depth (the
+// neck radius) and vertical drop. Distances for the beads use all 3 axes.
+function frontLoop(radius, drop) {
+  const samples = [];
+  let distance = 0;
+  for (let i = 0; i <= 180; i++) {
+    const t = PI * i / 180;
+    const point = { x: -radius * Math.cos(t), y: drop * Math.sin(t), z: radius * Math.sin(t) };
+    const last = samples[i - 1];
+    if (last) distance += Math.hypot(point.x - last.x, point.y - last.y, point.z - last.z);
+    samples.push({ ...point, distance });
+  }
+  return samples;
+}
+
+function fitLoop(radius, circumference) {
+  // The rear half rests against the back of the neck.
+  const frontLength = Math.max(PI * radius, circumference - PI * radius);
+  let low = 0;
+  let high = frontLength;
+  for (let i = 0; i < 17; i++) {
+    const drop = (low + high) / 2;
+    if (frontLoop(radius, drop).at(-1).distance < frontLength) low = drop;
+    else high = drop;
+  }
+  const drop = (low + high) / 2;
+  return { points: frontLoop(radius, drop), drop };
+}
+
+function pointAt(points, distance) {
+  let low = 0;
+  let high = points.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (points[mid].distance < distance) low = mid;
+    else high = mid;
+  }
+  const a = points[low];
+  const b = points[high];
+  const fraction = Math.max(0, Math.min(1, (distance - a.distance) / (b.distance - a.distance)));
+  return { x: a.x + fraction * (b.x - a.x), y: a.y + fraction * (b.y - a.y) };
+}
+
+let paper;
+function paperTexture(ctx, width, height) {
+  if (!paper) {
+    paper = document.createElement('canvas');
+    paper.width = paper.height = 112;
+    const tileCtx = paper.getContext('2d');
+    const pixels = tileCtx.createImageData(112, 112);
+    let seed = 26817;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const noise = seed / 4294967296;
+      pixels.data[i] = noise > 0.55 ? 255 : 104;
+      pixels.data[i + 1] = noise > 0.55 ? 253 : 71;
+      pixels.data[i + 2] = noise > 0.55 ? 245 : 57;
+      pixels.data[i + 3] = Math.round(4 + noise * 13);
+    }
+    tileCtx.putImageData(pixels, 0, 0);
+  }
+  ctx.fillStyle = ctx.createPattern(paper, 'repeat');
+  ctx.fillRect(0, 0, width, height);
+}
+
+function drawFigure(ctx, radius) {
+  // The illustration is drafted in millimetres, in the same coordinates as
+  // the necklace. Vary the neck width without stretching the shoulder anatomy.
+  const r = radius;
+  const shoulder = r + 85;
+  const outline = `M ${-r * 0.95} -30
+    C ${-r * 0.94} -8 ${-r * 0.85} 17 ${-r} 44
+    C ${-r * 1.02} 60 ${-r - 2} 71 ${-r - 17} 80
+    C ${-r - 31} 89 ${-r - 60} 93 ${-shoulder} 103
+    C ${-shoulder - 28} 114 ${-shoulder - 55} 124 ${-shoulder - 64} 151
+    C ${-shoulder - 77} 194 ${-shoulder - 83} 248 ${-shoulder - 87} 320
+    L ${shoulder + 89} 320
+    C ${shoulder + 82} 254 ${shoulder + 77} 196 ${shoulder + 66} 154
+    C ${shoulder + 60} 130 ${shoulder + 46} 120 ${shoulder + 18} 109
+    C ${shoulder - 5} 99 ${r + 47} 94 ${r + 23} 84
+    C ${r + 6} 77 ${r * 1.02} 66 ${r} 44
+    C ${r * 0.89} 23 ${r * 0.91} -2 ${r * 0.96} -30 Z`;
+  const skin = ctx.createLinearGradient(-r - 125, 80, r + 135, 180);
+  skin.addColorStop(0, '#eacaba');
+  skin.addColorStop(0.22, '#f0d5c5');
+  skin.addColorStop(0.47, '#f8e2d1');
+  skin.addColorStop(0.73, '#f5dccd');
+  skin.addColorStop(1, '#eccdbf');
+  wash(ctx, outline, skin);
+  ctx.save();
+  ctx.clip(new Path2D(outline));
+  const shadow = ctx.createLinearGradient(-r, 45, r * 0.85, 60);
+  shadow.addColorStop(0, 'rgba(181,115,91,.19)');
+  shadow.addColorStop(0.58, 'rgba(211,150,122,.095)');
+  shadow.addColorStop(1, 'rgba(244,211,185,0)');
+  wash(ctx, `M ${-r - 6} -8 L ${r * 0.95} -8 C ${r * 0.9} 19 ${r * 0.51} 39 ${r * 0.31} 47
+    C ${r * 0.1} 54 ${-r * 0.21} 45 ${-r * 0.55} 34 C ${-r * 0.7} 55 -24 85 -10 107
+    C -40 89 ${-r - 5} 70 ${-r - 6} 52 Z`, shadow);
+  // Broad transparent watercolour washes below the collarbones.
+  wash(ctx, `M ${-r - 85} 106 C ${-r - 54} 102 -45 111 -15 119
+    C -36 118 -68 113 -85 113 C -103 112 -117 114 ${-r - 85} 106 Z`, 'rgba(183,126,106,.08)');
+  wash(ctx, `M 11 119 C 38 113 75 106 ${r + 83} 106 C 104 108 71 114 45 118 C 34 120 20 121 11 119 Z`, 'rgba(179,123,100,.095)');
+  ctx.restore();
+  ink(ctx, outline, '#be9785', 0.78);
+
+  // Two gently asymmetric neck tendons, broken pencil lines, and clavicles.
+  ink(ctx, `M ${-r * 0.82} 32 C ${-r * 0.77} 48 -25 83 -11 100`, 'rgba(161,116,96,.39)', 0.58);
+  ink(ctx, `M ${r * 0.81} 39 C ${r * 0.75} 58 27 81 18 94`, 'rgba(165,117,98,.32)', 0.53);
+  ink(ctx, 'M -9.8 103.2 Q -7.6 106.3 -7.1 108.8 M 15.1 97.9 Q 11.8 103.3 10.7 106.8', 'rgba(165,117,98,.27)', 0.55);
+  ink(ctx, `M ${-r - 74} 105.9 C ${-r - 46} 102.6 -52 108.1 -32 113
+    C -23.7 114.6 -18.5 115.1 -14.5 117`, '#c7a08e', 0.8);
+  ink(ctx, `M 13.5 117.3 C 29 113.3 42 111.3 58 109.4
+    C 73 107.3 ${r + 53} 104.8 ${r + 70} 106.2`, '#c7a08e', 0.77);
+  ink(ctx, 'M -9.5 118.8 C -6.6 118.3 -5.3 119.5 -3.9 121 M 4.1 120.7 Q 6.1 118.1 9.1 118.4', 'rgba(167,119,98,.37)', 0.65);
+  ink(ctx, 'M -91 108.7 Q -72 108.7 -56 112.1 M 51.9 114 Q 65.4 111.7 72.5 111.3', 'rgba(255,244,221,.59)', 1.4);
+  const jaw = `M ${-r * 1.21} -37 C ${-r * 1.12} -11 ${-r * 0.87} 2 ${-r * 0.64} 12
+    C ${-r * 0.42} 20 ${-r * 0.2} 27.5 -2.2 28.1 C ${r * 0.15} 29.1 ${r * 0.34} 23 ${r * 0.56} 15.1
+    C ${r * 0.82} 6.6 ${r * 1.11} -9 ${r * 1.2} -37 Z`;
+  const face = ctx.createLinearGradient(0, -14, 7, 32);
+  face.addColorStop(0, '#f5dbcb');
+  face.addColorStop(0.65, '#f6decf');
+  face.addColorStop(1, '#edd0be');
+  wash(ctx, jaw, face);
+  ink(ctx, jaw, '#bd9683', 0.8);
+  ink(ctx, 'M -23.2 22.7 Q -14.7 28.7 -4.6 30.1', 'rgba(179,128,108,.24)', 0.48);
+}
+
+export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_THREAD_COLOR) {
+  const { ctx, width, height } = surface(canvas);
+  const pieces = resolvePieces(items);
+  const radius = Math.max(1, neckCm * 10 / (2 * PI));
+  const occupied = pieces.reduce((sum, { model }) => sum + model.width, 0);
+  const { points, drop } = fitLoop(radius, Math.max(occupied, targetCm * 10));
+  const frontLength = points.at(-1).distance;
+  const anchorY = 44;
+  const clearance = pieces.reduce((max, { model }) => Math.max(max, model.height * (1 - (model.anchor ?? .5)) + 2), 18);
+  const scale = Math.min(width / (radius * 2 + 165), height / Math.max(185, anchorY + drop + clearance));
+  const bg = ctx.createLinearGradient(0, 0, width, height);
+  bg.addColorStop(0, '#f4e7d9');
+  bg.addColorStop(0.5, '#f9eee1');
+  bg.addColorStop(1, '#f2e2d4');
+  ctx.save();
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+  ctx.translate(width / 2, 0);
+  ctx.scale(scale, scale);
+  drawFigure(ctx, radius);
+
+  ctx.translate(0, anchorY);
+  const thread = new Path2D();
+  thread.moveTo(points[0].x, points[0].y);
+  for (const p of points.slice(1)) thread.lineTo(p.x, p.y);
+  drawThread(ctx, thread, threadColor, 1.15);
+
+  const visible = [];
+  let cursor = (frontLength - occupied) / 2;
+  for (const { model, color } of pieces) {
+    const center = cursor + model.width / 2;
+    if (center >= 0 && center <= frontLength) {
+      const a = pointAt(points, cursor);
+      const b = pointAt(points, cursor + model.width);
+      const p = pointAt(points, center);
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      visible.push({ model, color, p, angle, depth: Math.abs(center - frontLength / 2) });
+    }
+    cursor += model.width;
+  }
+  // Near the sides the string turns away from the viewer. Centres get closer
+  // in projection, while a round pearl keeps its diameter and overlaps its neighbours.
+  visible.sort((a, b) => b.depth - a.depth);
+  for (const { model, color, p, angle } of visible) {
+    // A charm hangs from its eyelet, even on the sloping sections of the cord.
+    const y = p.y + model.height * (.5 - (model.anchor ?? .5));
+    drawBead(ctx, model, color, p.x, y, model.width, model.height, model.anchor ? 0 : angle);
+  }
+  ctx.restore();
+  paperTexture(ctx, width, height);
+}

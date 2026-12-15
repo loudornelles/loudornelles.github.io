@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fbf6f3">
+  <title>Bancada de Beads — Ateliê de colares</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/marca.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./dialog.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="top-inner">
+    <a class="brand" href="#bancada" aria-label="Bancada de Beads, início"><img src="./assets/marca.svg" width="43" height="43" alt=""><span>Bancada <i>de</i> Beads</span></a>
+    <nav aria-label="Navegação principal">
+      <a href="#bancada" id="nav-bench"><i data-icon="grid"></i>Bancada</a>
+      <a href="#lista" id="nav-list"><i data-icon="list"></i>Lista de montagem</a>
+    </nav>
+    <div class="header-tools"><span class="saved" id="saved" role="status"><span></span>Rascunho salvo</span><button class="primary" id="export-open"><i data-icon="download"></i><span>Exportar<span class="wide-word"> imagem</span></span></button></div>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <div class="hero-copy"><h1 id="page-title">Minha <em>bancada</em></h1><p id="page-subtitle">Monte seu colar, explore as cores e experimente o caimento.</p></div>
+    <img class="hero-art" src="./assets/atelie.png" alt="" fetchpriority="high">
+  </section>
+  <div id="bench-view" class="bench-layout">
+    <div class="column col-left">
+      <section class="card wire-card" aria-labelledby="wire-title">
+        <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="string"></i></span><h2 id="wire-title">Fio de montagem</h2></div><div class="actions"><button id="new-wire" class="text-action" title="Começar um fio vazio" aria-label="Começar um fio vazio"><i data-icon="new"></i><span>Novo fio</span></button><button id="undo" class="text-action" title="Desfazer a última alteração"><i data-icon="undo"></i><span>Desfazer</span></button><button id="mirror" class="text-action" title="Acrescentar uma cópia invertida da sequência"><i data-icon="mirror"></i><span>Espelhar</span></button></div></div>
+        <div class="wire-board">
+          <div class="board-legend"><span class="micro"><b></b>Vista em linha</span><span class="quantity" id="piece-count"></span></div>
+          <canvas id="wire-preview" aria-label="Sequência de contas no fio"></canvas>
+          <div class="hit-layer" id="wire-pieces" role="group" aria-label="Selecionar uma peça do fio"></div>
+          <div class="ruler" id="ruler" aria-hidden="true"></div>
+        </div>
+        <div class="wire-tools">
+          <div class="thread-controls" role="group" aria-label="Cor do fio">
+            <label class="thread-picker" for="thread-color">
+              <input type="color" id="thread-color">Cor do fio
+              <i data-icon="pipette"></i>
+            </label>
+            <div class="thread-presets">
+              <button type="button" value="#B6BCC5">Prata</button>
+              <button type="button" value="#D4A437">Dourado</button>
+              <button type="button" value="#000000">Preto</button>
+            </div>
+          </div>
+          <div class="piece-tools">
+            <span id="wire-selection" aria-live="polite"></span>
+            <button class="small-outline" id="quick-edit" aria-controls="editor"><i data-icon="sliders"></i>Editar</button>
+            <button class="small-outline" id="quick-remove"><i data-icon="trash"></i>Remover</button>
+          </div>
+        </div>
+        <div class="measurements">
+          <div class="target-cell"><label for="target">Comprimento-alvo</label><div class="target-step"><button id="target-minus" aria-label="Diminuir comprimento-alvo"><i data-icon="minus"></i></button><span><input id="target" type="number" min="15" max="150" step="0.1" inputmode="decimal" value="38" aria-label="Comprimento-alvo em centímetros"> cm</span><button id="target-plus" aria-label="Aumentar comprimento-alvo"><i data-icon="plus"></i></button></div></div>
+          <div><span>Comprimento ocupado</span><strong id="occupied"></strong></div>
+          <div><span id="balance-label">Faltam no fio</span><strong id="balance"></strong></div>
+        </div>
+        <div class="progress-track" id="length-progress" role="meter" aria-label="Ocupação do fio"><div></div></div>
+      </section>
+      <section class="card catalog-card" id="catalog" aria-labelledby="catalog-title">
+        <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="beads"></i></span><h2 id="catalog-title">Catálogo de contas</h2></div><span class="soft-badge" id="model-count"></span></div>
+        <p class="helper" id="catalog-help">Toque em uma peça para adicioná-la ao fio.</p>
+        <div class="filter-bar" id="filters" role="group" aria-label="Filtrar catálogo"></div>
+        <p class="catalog-note" id="catalog-note">Os carrinhos abrem a SHEIN. Posso receber comissão pelas compras. Confira a cor e o tamanho no anúncio.</p>
+        <p class="catalog-note" id="size-note">≈ indica uma largura estimada. Ajuste a medida em <strong>Editar conta</strong>.</p>
+        <div class="tile-grid" id="tiles" role="region" aria-label="Peças do catálogo" tabindex="0"></div>
+      </section>
+    </div>
+    <div class="column col-right">
+      <section class="card neck-card" aria-labelledby="neck-title">
+        <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="neck"></i></span><h2 id="neck-title">Prévia no pescoço</h2></div><button class="icon-action" id="expand-neck" aria-label="Ampliar prévia no pescoço" title="Ampliar prévia"><i data-icon="expand"></i></button></div>
+        <div class="neck-stage"><canvas id="neck-preview" aria-label="Ilustração frontal do colar no pescoço"></canvas><span class="stage-note">Vista frontal</span></div>
+        <div class="neck-setting"><label for="neck">Circunferência do pescoço</label><output for="neck" id="neck-value">34 cm</output></div>
+        <input type="range" id="neck" min="25" max="60" step="0.5" value="34" aria-label="Circunferência do pescoço em centímetros">
+        <div class="range-labels"><span>25 cm</span><span>60 cm</span></div>
+        <p class="estimate" id="estimate"><i data-icon="info"></i><span>Simulação aproximada do caimento.</span></p>
+      </section>
+      <section class="card editor-card" id="editor" aria-labelledby="edit-title">
+        <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="sliders"></i></span><h2 id="edit-title">Editar conta</h2></div><span class="soft-badge" id="selected-no"></span></div>
+        <div id="editor-content">
+          <div class="editing-model"><div class="selected-art"><canvas id="selected-art" aria-hidden="true"></canvas></div><div><h3 id="selected-name"></h3><p id="selected-size"></p></div><button class="small-outline" id="swap"><i data-icon="swap"></i>Trocar</button></div>
+          <p id="selected-pack" class="catalog-note" hidden></p>
+          <div class="piece-size" id="piece-size" hidden>
+            <label for="piece-width">Largura no fio (mm)</label>
+            <input type="number" id="piece-width" inputmode="decimal" min="0.1" max="100" step="0.1" required>
+            <button class="small-outline" id="apply-width">Aplicar</button>
+          </div>
+          <div class="color-heading"><span>Cor da conta</span><span id="color-code"></span></div>
+          <div class="palette" id="palette"></div>
+          <div class="edit-tools"><div class="move-controls"><span>Mover</span><button id="left" aria-label="Mover conta para a esquerda"><i data-icon="left"></i></button><button id="right" aria-label="Mover conta para a direita"><i data-icon="right"></i></button></div><button class="remove" id="remove"><i data-icon="trash"></i>Remover</button></div>
+        </div>
+        <p id="editor-empty" class="helper" hidden>Adicione uma conta ao fio para editar a peça.</p>
+      </section>
+    </div>
+  </div>
+  <div id="list-view" hidden>
+    <section class="card list-card">
+      <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="string"></i></span><h2>Ordem no fio</h2></div><span class="soft-badge" id="list-count"></span></div>
+      <p class="helper">Siga a sequência da esquerda para a direita. Selecione uma peça para editá-la.</p>
+      <ol class="sequence" id="sequence"></ol>
+    </section>
+    <section class="card list-card"><div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="list"></i></span><h2>Materiais para montagem</h2></div></div>
+      <p class="helper" id="list-shop-note" hidden>Posso receber comissão pelos links da SHEIN. Confira as cores, medidas e quantidades de cada pacote antes de comprar.</p>
+      <div class="table-wrap"><table><thead><tr><th>Modelo</th><th>Largura no fio</th><th>Cor</th><th>Qtd.</th></tr></thead><tbody id="materials"></tbody></table></div>
+      <p id="list-total" class="list-total"></p>
+      <p class="material-color thread-summary">Cor do fio <i class="color-dot" aria-hidden="true"></i><span id="list-thread"></span></p>
+    </section>
+  </div>
+</main>
+<footer class="social-footer">
+  <img src="./assets/marca.svg" width="28" height="28" alt="">
+  <h2>@loudornelles</h2>
+  <ul class="social-links" aria-label="Redes sociais de @loudornelles">
+    <li>
+      <a href="https://www.instagram.com/loudornelles/" target="_blank" rel="noopener noreferrer">
+        <i data-icon="instagram"></i>Instagram
+      </a>
+    </li>
+    <li>
+      <a href="https://www.tiktok.com/@loudornelles" target="_blank" rel="noopener noreferrer">
+        <i data-icon="tiktok"></i>TikTok
+      </a>
+    </li>
+  </ul>
+</footer>
+<dialog id="modal"><div class="dialog-head"><h2 id="dialog-title"></h2><button id="close-modal" class="icon-action" aria-label="Fechar"><i data-icon="close"></i></button></div><div id="dialog-content"></div></dialog>
+<div id="toast" class="toast" role="status"></div>
+</body>
+</html>
