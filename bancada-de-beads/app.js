@@ -1,5 +1,6 @@
 import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight } from './beads.js';
 import { ACCESSORIES, EXTENDER } from './catalogo.js';
+import { EMILY } from './modelos.js';
 import { shopLink } from './shop.js';
 import { DEFAULT_THREAD_COLOR, drawLine, drawNeck } from './previews.js';
 import { icon, insertIcons } from './icons.js';
@@ -90,6 +91,22 @@ function undo() {
   activeEdit = null;
   finishChange();
   notify('Última alteração desfeita.');
+}
+function applyEmily() {
+  mutate(() => {
+    // Build independent beads even for identical or mirrored parts of the pattern.
+    state.items = restorePieces(EMILY.items);
+    state.target = EMILY.target;
+    state.threadColor = EMILY.threadColor;
+    setSelection(Math.floor(state.items.length / 2), -1, false);
+  });
+  notify('Emily aplicado. Desfazer recupera a montagem anterior.');
+}
+function updateEmily() {
+  const active = state.target === EMILY.target && state.threadColor === EMILY.threadColor
+    && state.items.length === EMILY.items.length && JSON.stringify(state.items) === JSON.stringify(EMILY.items);
+  $('apply-emily').disabled = active;
+  $('emily-action').textContent = active ? 'Em uso' : 'Usar modelo';
 }
 function notify(message) {
   clearTimeout(toastTimer);
@@ -431,6 +448,7 @@ function render() {
     $('list-thread').previousElementSibling.style.backgroundColor = state.threadColor;
     return;
   }
+  updateEmily();
   $('thread-color').value = state.threadColor;
   for (const preset of threadPresets) {
     preset.setAttribute('aria-pressed', String(preset.value === state.threadColor));
@@ -563,6 +581,12 @@ function changeTarget(value) {
 insertIcons();
 setupCatalog();
 setupPalette();
+$('apply-emily').onclick = applyEmily;
+// Show the five pendants at a legible scale on the preset button.
+new ResizeObserver(() => {
+  const thumb = $('emily-thumb');
+  if (thumb.clientWidth) drawLine(thumb, EMILY.items.slice(7, -7), -1, EMILY.target, { threadColor: EMILY.threadColor });
+}).observe($('emily-thumb'));
 $('add-extender').onclick = addExtender;
 $('finish-extender').onclick = $('catalog-finish').onclick = finishExtender;
 $('new-wire').onclick = () => {

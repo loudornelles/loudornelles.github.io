@@ -33,6 +33,11 @@
         <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="string"></i></span><h2 id="wire-title">Fio de montagem</h2></div><div class="actions">
           <button id="add-extender" class="text-action" title="Adicionar extensor após a peça selecionada" aria-label="Adicionar extensor após a peça selecionada"><i data-icon="extender"></i>Extensor</button>
           <button id="new-wire" class="text-action" title="Começar um fio vazio" aria-label="Começar um fio vazio"><i data-icon="new"></i><span>Novo fio</span></button><button id="undo" class="text-action" title="Desfazer a última alteração"><i data-icon="undo"></i><span>Desfazer</span></button><button id="mirror" class="text-action" title="Acrescentar uma cópia invertida da sequência"><i data-icon="mirror"></i><span>Espelhar</span></button></div></div>
+        <button type="button" id="apply-emily" class="necklace-preset">
+          <canvas id="emily-thumb" width="120" height="48" aria-hidden="true"></canvas>
+          <span class="preset-copy"><strong>Emily</strong><span>42 cm · 5 extensores</span></span>
+          <span class="preset-action" id="emily-action">Usar modelo</span>
+        </button>
         <div class="wire-board">
           <div class="board-legend"><span class="micro"><b></b><span id="wire-hint">Vista em linha</span></span><span class="quantity" id="piece-count"></span></div>
           <canvas id="wire-preview" aria-label="Sequência de contas no fio"></canvas>
