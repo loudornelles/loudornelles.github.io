@@ -19,8 +19,14 @@ const center = extender(
   { modelId: 'glass-star-8', color: '#E6D3B4' }
 );
 
-export const EMILY = {
+const emily = {
+  id: 'emily',
+  name: 'Emily',
   target: 42,
   threadColor: silver,
-  items: [...side, center, ...side.slice().reverse()]
+  items: [...side, center, ...side.slice().reverse()],
+  preview: [7, 20]
 };
+
+// A ordem desta lista define a ordem no menu. O recorte da miniatura é opcional.
+export const PRESETS = [emily];

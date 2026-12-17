@@ -1,6 +1,6 @@
 import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight } from './beads.js';
 import { ACCESSORIES, EXTENDER } from './catalogo.js';
-import { EMILY } from './modelos.js';
+import { PRESETS } from './modelos.js';
 import { shopLink } from './shop.js';
 import { DEFAULT_THREAD_COLOR, drawLine, drawNeck } from './previews.js';
 import { icon, insertIcons } from './icons.js';
@@ -92,21 +92,88 @@ function undo() {
   finishChange();
   notify('Última alteração desfeita.');
 }
-function applyEmily() {
+function applyPreset(preset) {
   mutate(() => {
-    // Build independent beads even for identical or mirrored parts of the pattern.
-    state.items = restorePieces(EMILY.items);
-    state.target = EMILY.target;
-    state.threadColor = EMILY.threadColor;
+    // Every bead, including mirrored pieces, gets its own editable copy.
+    state.items = restorePieces(preset.items);
+    state.target = preset.target;
+    state.threadColor = preset.threadColor;
     setSelection(Math.floor(state.items.length / 2), -1, false);
   });
-  notify('Emily aplicado. Desfazer recupera a montagem anterior.');
+  notify('Modelo ' + preset.name + ' aplicado. Desfazer recupera a montagem anterior.');
 }
-function updateEmily() {
-  const active = state.target === EMILY.target && state.threadColor === EMILY.threadColor
-    && state.items.length === EMILY.items.length && JSON.stringify(state.items) === JSON.stringify(EMILY.items);
-  $('apply-emily').disabled = active;
-  $('emily-action').textContent = active ? 'Em uso' : 'Usar modelo';
+
+const presetMenu = $('presets-menu');
+const presetToggle = $('presets-toggle');
+function closePresets(returnFocus = false) {
+  presetMenu.hidden = true;
+  presetToggle.setAttribute('aria-expanded', 'false');
+  if (returnFocus) presetToggle.focus({ preventScroll: true });
+}
+function openPresets(last = false) {
+  presetMenu.hidden = false;
+  presetToggle.setAttribute('aria-expanded', 'true');
+  const current = JSON.stringify(state.items);
+  PRESETS.forEach((preset, index) => {
+    const option = presetMenu.children[index];
+    const active = state.target === preset.target && state.threadColor === preset.threadColor
+      && current === JSON.stringify(preset.items);
+    option.setAttribute('aria-disabled', String(active));
+    option.querySelector('.preset-status').textContent = active ? 'Em uso' : '';
+  });
+  (last ? presetMenu.lastElementChild : presetMenu.firstElementChild).focus();
+}
+function setupPresets() {
+  PRESETS.forEach(preset => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.id = 'apply-' + preset.id;
+    option.className = 'necklace-preset';
+    option.setAttribute('role', 'menuitem');
+    option.tabIndex = -1;
+    option.innerHTML = '<canvas aria-hidden="true"></canvas><span class="preset-copy"><strong></strong><span></span></span><span class="preset-status"></span>';
+    option.querySelector('strong').textContent = preset.name;
+    const count = preset.items.filter(item => item.children).length;
+    option.querySelector('.preset-copy span').textContent = fmt.format(preset.target) + ' cm' +
+      (count ? ' · ' + count + (count === 1 ? ' extensor' : ' extensores') : '');
+    option.onclick = () => {
+      closePresets(true);
+      if (option.getAttribute('aria-disabled') !== 'true') applyPreset(preset);
+    };
+    presetMenu.append(option);
+  });
+  new ResizeObserver(() => {
+    if (presetMenu.hidden) return;
+    PRESETS.forEach((preset, index) => {
+      const thumb = presetMenu.children[index].querySelector('canvas');
+      const items = preset.preview ? preset.items.slice(...preset.preview) : preset.items;
+      drawLine(thumb, items, -1, preset.target, { threadColor: preset.threadColor });
+    });
+  }).observe(presetMenu);
+  presetToggle.onclick = () => presetMenu.hidden ? openPresets() : closePresets(true);
+  presetToggle.onkeydown = event => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    openPresets(event.key === 'ArrowUp');
+  };
+  presetMenu.onkeydown = event => {
+    if (event.key === 'Tab') return closePresets(true);
+    const first = presetMenu.firstElementChild, last = presetMenu.lastElementChild;
+    const next = {
+      ArrowDown: event.target.nextElementSibling || first,
+      ArrowUp: event.target.previousElementSibling || last,
+      Home: first, End: last
+    }[event.key];
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
+  };
+  function dismissOutside(event) {
+    if (!presetMenu.hidden && !presetToggle.contains(event.target) && !presetMenu.contains(event.target)) closePresets();
+  }
+  document.addEventListener('pointerdown', dismissOutside);
+  document.addEventListener('focusin', dismissOutside);
 }
 function notify(message) {
   clearTimeout(toastTimer);
@@ -448,7 +515,7 @@ function render() {
     $('list-thread').previousElementSibling.style.backgroundColor = state.threadColor;
     return;
   }
-  updateEmily();
+  if (!presetMenu.hidden) closePresets();
   $('thread-color').value = state.threadColor;
   for (const preset of threadPresets) {
     preset.setAttribute('aria-pressed', String(preset.value === state.threadColor));
@@ -488,6 +555,7 @@ function render() {
   updateEditor();
 }
 function showView() {
+  closePresets();
   const list = location.hash === '#lista';
   $('list-view').hidden = !list;
   $('bench-view').hidden = list;
@@ -581,12 +649,7 @@ function changeTarget(value) {
 insertIcons();
 setupCatalog();
 setupPalette();
-$('apply-emily').onclick = applyEmily;
-// Show the five pendants at a legible scale on the preset button.
-new ResizeObserver(() => {
-  const thumb = $('emily-thumb');
-  if (thumb.clientWidth) drawLine(thumb, EMILY.items.slice(7, -7), -1, EMILY.target, { threadColor: EMILY.threadColor });
-}).observe($('emily-thumb'));
+setupPresets();
 $('add-extender').onclick = addExtender;
 $('finish-extender').onclick = $('catalog-finish').onclick = finishExtender;
 $('new-wire').onclick = () => {
@@ -656,6 +719,7 @@ for (const preset of threadPresets) {
 $('export-open').onclick = () => openExport(state.items, state.target, state.neck, state.threadColor);
 $('expand-neck').onclick = () => openNeck(state.items, state.target, state.neck, state.threadColor);
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !presetMenu.hidden) { closePresets(true); return; }
   if (event.key === 'Escape' && drag) { cancelDrag(); return; }
   if (!event.target.closest('input,dialog') && !$('modal').open && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
     event.preventDefault(); undo();
