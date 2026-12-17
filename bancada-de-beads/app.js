@@ -1,6 +1,6 @@
 import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight } from './beads.js';
 import { ACCESSORIES, EXTENDER } from './catalogo.js';
-import { PRESETS } from './modelos.js';
+import { PRESETS, louise } from './modelos.js';
 import { shopLink } from './shop.js';
 import { DEFAULT_THREAD_COLOR, drawLine, drawNeck } from './previews.js';
 import { icon, insertIcons } from './icons.js';
@@ -102,8 +102,19 @@ function matchesPreset(preset) {
     && state.items.length === preset.items.length && JSON.stringify(state.items) === JSON.stringify(preset.items);
 }
 function fittedModel() {
-  if (state.neck !== state.target) return;
   return PRESETS.find(model => model.fit && matchesPreset(presetFor(model)));
+}
+function updateOriginalFit() {
+  // Only a pristine copy of the old, zero-ease design qualifies. Honour undo on reload.
+  if (state.target !== state.neck || !matchesPreset({ ...louise, ...louise.fit(state.neck, 0) })) return;
+  const key = storageKey + '.louise';
+  try {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+  } catch { return; }
+  remember();
+  loadPreset(presetFor(louise));
+  notify('Louise atualizada. Desfazer recupera o tamanho anterior.');
 }
 function loadPreset(preset) {
   // Every bead, including mirrored pieces, gets its own editable copy.
@@ -141,7 +152,7 @@ function openPresets(last = false) {
     const option = presetMenu.children[index];
     const active = matchesPreset(preset);
     const count = preset.items.filter(item => item.children).length;
-    const detail = model.fit ? ' · rente ao pescoço' : count ? ' · ' + count + (count === 1 ? ' extensor' : ' extensores') : '';
+    const detail = model.fit ? ' · base do pescoço' : count ? ' · ' + count + (count === 1 ? ' extensor' : ' extensores') : '';
     option.querySelector('.preset-copy span').textContent = fmt.format(preset.target) + ' cm' + detail;
     option.setAttribute('aria-disabled', String(active));
     option.querySelector('.preset-status').textContent = active ? 'Em uso' : '';
@@ -586,7 +597,7 @@ function render() {
   $('length-progress').setAttribute('aria-valuenow', String(Math.round(percent)));
   $('length-progress').setAttribute('aria-valuetext', prefix + fmt.format(mm/10) + ' cm ocupados de ' + state.target + ' cm');
   const fitted = fittedModel();
-  let estimate = fitted ? fitted.name + ' acompanha a medida do pescoço até você editar o modelo.' : 'Simulação aproximada do caimento.';
+  let estimate = fitted ? fitted.name + ' · ' + fmt.format(state.target - state.neck) + ' cm de folga para cair na base do pescoço.' : 'Simulação aproximada do caimento.';
   if (difference < 0) estimate = 'As contas excedem o alvo. A prévia usa ' + fmt.format(mm/10) + ' cm.';
   if (Math.max(mm/10, state.target) < state.neck) estimate = 'O fio é curto para fechar neste pescoço.';
   $('estimate').lastElementChild.textContent = estimate;
@@ -792,5 +803,6 @@ new ResizeObserver(() => {
   cancelAnimationFrame(resized);
   resized = requestAnimationFrame(() => { if (!$('bench-view').hidden) { drawPreviews(); updateEditor(); } });
 }).observe($('wire-scroll'));
+updateOriginalFit();
 save();
 showView();

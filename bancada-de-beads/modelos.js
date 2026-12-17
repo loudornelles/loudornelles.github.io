@@ -30,7 +30,7 @@ const emily = {
   preview: [7, 20]
 };
 
-// Lou é montada a partir da framboesa central. As duas metades variam
+// Louise é montada a partir da framboesa central. As duas metades variam
 // levemente de tom, como as flores translúcidas da referência.
 const metal = modelId => ({ modelId, color: silver });
 const eye = metal('eye-link');
@@ -68,17 +68,20 @@ function backChain(mm) {
   return chain;
 }
 
-export const lou = {
-  id: 'lou',
-  name: 'Lou',
+export const louise = {
+  id: 'louise',
+  name: 'Louise',
   threadColor: silver,
-  fit(neck) {
-    const chain = backChain((neck * 10 - fixedLength) / 2);
+  easeCm: 2.5,
+  fit(neck, ease = this.easeCm) {
+    // A folga fica na corrente, sem alterar o tamanho dos pingentes.
+    const target = neck + ease;
+    const chain = backChain((target * 10 - fixedLength) / 2);
     const items = [...start, ...chain.slice().reverse(), ...front, ...chain, ...end];
     const center = items.indexOf(fruit);
-    return { items, target: neck, center, preview: [center - 12, center + 13] };
+    return { items, target, center, preview: [center - 12, center + 13] };
   }
 };
 
 // A ordem desta lista define a ordem no menu. O recorte da miniatura é opcional.
-export const PRESETS = [emily, lou];
+export const PRESETS = [emily, louise];

@@ -149,7 +149,7 @@ export const CATALOG = [
     pack: '60 pingentes de estrela de aço inox',
     shopUrl: 'https://onelink.shein.com/64/6bd6rr4pulbn?ismg_ol=JuBsDMPYHfB_01_KOC-C',
   },
-  // Peças da gargantilha Lou. As medidas das fotos são aproximadas.
+  // Peças da gargantilha Louise. As medidas das fotos são aproximadas.
   { id: 'pink-sphere', name: 'Esfera de vidro', shape: 'glassSphere', family: 'Cristais',
     width: 5, height: 5, color: '#DB99C5', estimated: true },
   { id: 'bell-flower', name: 'Campânula', shape: 'bellFlower', family: 'Pingentes',
