@@ -38,7 +38,9 @@ export function extenderLayout(item) {
   for (const [index, child] of (item.children || []).entries()) {
     const model = modelFor(child);
     if (!model) continue;
-    children.push({ index, model, color: child.color || model.color, y: y + model.height / 2 });
+    // On a pin the star stays upright, but its bore runs vertically.
+    const pendant = model.shape === 'glassStar' ? { ...model, shape: 'pendantStar' } : model;
+    children.push({ index, model: pendant, color: child.color || model.color, y: y + model.height / 2 });
     y += model.height;
     width = Math.max(width, model.width);
   }
@@ -380,6 +382,64 @@ function blossom(ctx, color, spacer = false) {
   eyelet(ctx, 0, color);
 }
 
+// Clear moulded glass refracts the pin along its centre and catches colour at the bevel.
+function pendantGlass(ctx, path, color) {
+  const edge = mix(color, dark, .56);
+  ctx.save();
+  ctx.globalAlpha = .78;
+  shape(ctx, path, radial(ctx, 7, 8, 0, 0, 0, 53, [
+    [0, mix(color, white, .42)], [.52, color], [.78, mix(color, dark, .3)], [1, edge],
+  ]), edge, 2.5);
+  ctx.clip(path);
+  ctx.globalAlpha = 1;
+  shape(ctx, path, null, linear(ctx, -22, -38, 24, 37, [
+    [0, '#ffedfc'], [.15, color], [.31, '#cdfaff'], [.46, edge],
+    [.68, '#fff8c6'], [.8, '#f6cdea'], [.92, '#7edbff'], [1, white],
+  ]), 10);
+  shape(ctx, 'M-5 -50 Q-10 -2 -5 50 H5 Q10 -2 5 -50Z', linear(ctx, -7, 0, 7, 0, [
+    [0, edge], [.18, '#e7faff'], [.38, '#fff9'], [.48, '#5f6066'],
+    [.63, '#383237'], [.8, '#fff9'], [1, edge],
+  ]));
+  glaze(ctx, -16, -21, 23, 7, .85, -.58);
+  glaze(ctx, 18, 20, 13, 5, .7, -.92);
+  ctx.scale(.84, .84);
+  shape(ctx, path, null, '#fff9', 2);
+  ctx.restore();
+}
+
+function glassHeart(ctx, color) {
+  const outline = new Path2D('M0 -35 C-16 -48 -41 -52 -46 -30 C-52 4 -35 34 -5 46 Q0 48 5 46 C35 34 52 4 46 -30 C41 -52 16 -48 0 -35Z');
+  pendantGlass(ctx, outline, color);
+  shape(ctx, 'M-39 -24 Q-41 -42 -14 -36 Q-35 -34 -39 -9Z M10 -31 Q32 -45 39 -29 Q27 -33 10 -27Z', '#fffd');
+  shape(ctx, 'M12 34 Q31 12 34 -8 Q36 18 12 34Z', '#e4fcffab');
+  ellipse(ctx, -34, -10, 2, 5, white, .18);
+}
+
+function prismBall(ctx, color) {
+  const outline = 'M-46 -11 L-33 -33 L-10 -46 L13 -46 L35 -32 L47 -10 L46 14 L32 34 L9 47 L-13 46 L-35 32 L-47 10Z';
+  shape(ctx, outline, glass(ctx, color), mix(color, dark, .55), 2);
+  // Broad facets keep the warm and cool flashes legible on the smaller crystals.
+  const facets = [
+    ['M-46 -11 L-33 -33 L-13 -24 L-26 -3Z', '#8074bd', .64],
+    ['M-33 -33 L-10 -46 L-13 -24Z', white, .86],
+    ['M-10 -46 L13 -46 L13 -21 L-13 -24Z', '#93ecff', .63],
+    ['M13 -46 L35 -32 L13 -21Z', '#f4bbdf', .72],
+    ['M35 -32 L47 -10 L25 1 L13 -21Z', '#badf75', .58],
+    ['M47 -10 L46 14 L25 1Z', white, .74],
+    ['M46 14 L32 34 L10 23 L25 1Z', dark, .48],
+    ['M32 34 L9 47 L10 23Z', '#94eaff', .74],
+    ['M9 47 L-13 46 L-15 19 L10 23Z', '#ffb7ce', .57],
+    ['M-13 46 L-35 32 L-15 19Z', white, .85],
+    ['M-35 32 L-47 10 L-26 -3 L-15 19Z', '#7367a4', .5],
+    ['M-47 10 L-46 -11 L-26 -3Z', white, .65],
+    ['M-26 -3 L-13 -24 L13 -21 L25 1Z', '#fff88d', .72],
+    ['M-26 -3 L25 1 L10 23 L-15 19Z', dark, .36],
+  ];
+  for (const [face, tint, light] of facets) shape(ctx, face, mix(color, tint, light), '#fff7', 1);
+  glaze(ctx, -23, -27, 17, 11, .76, -.65);
+  shape(ctx, 'M-36 -21 L-28 -32 L-19 -27 L-32 -17Z M11 41 L12 27 L19 30Z', '#fffd');
+}
+
 function star(ctx, color, finish) {
   const steel = finish === 'steel';
   if (steel) {
@@ -403,6 +463,7 @@ function star(ctx, color, finish) {
     path.lineTo(...towards(next, point));
   });
   path.closePath();
+  if (finish === 'pendant') return pendantGlass(ctx, path, color);
   const edge = mix(color, dark, finish === 'acrylic' ? .24 : .5);
   shape(ctx, path, steel ? metal(ctx,color) : glass(ctx,color), edge, steel ? 1.4 : 2.3);
   if (finish === 'glass') {
@@ -738,12 +799,13 @@ export function drawPin(ctx, color, radius, height) {
 }
 
 const painters = {
-  bellFlower, tinyLeaf, glassSphere, linkPair, clasp,
+  bellFlower, tinyLeaf, glassSphere, glassHeart, prismBall, linkPair, clasp,
   auroraDrop, fanLeaf, filigree, ricePearl, apple, lemon, goldFlakes, eyePins, jumpRings, extender,
   pearl, strawberry, crystal, spacer, heart, cube, drop, seed,
   facetedDrop, leaf, blossom, butterfly, raspberry,
   floralSpacer: (ctx, color) => blossom(ctx, color, true),
   glassStar: (ctx, color) => star(ctx, color, 'glass'),
+  pendantStar: (ctx, color) => star(ctx, color, 'pendant'),
   acrylicStar: (ctx, color) => star(ctx, color, 'acrylic'),
   steelStar: (ctx, color) => star(ctx, color, 'steel'),
   berryCut: cutCrystal,

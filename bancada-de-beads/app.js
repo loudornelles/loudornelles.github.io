@@ -1,6 +1,6 @@
 import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight } from './beads.js';
 import { ACCESSORIES, EXTENDER } from './catalogo.js';
-import { PRESETS, louise } from './modelos.js';
+import { PRESETS } from './modelos.js';
 import { shopLink } from './shop.js';
 import { DEFAULT_THREAD_COLOR, drawLine, drawNeck } from './previews.js';
 import { icon, insertIcons } from './icons.js';
@@ -104,17 +104,18 @@ function matchesPreset(preset) {
 function fittedModel() {
   return PRESETS.find(model => model.fit && matchesPreset(presetFor(model)));
 }
-function updateOriginalFit() {
-  // Only a pristine copy of the old, zero-ease design qualifies. Honour undo on reload.
-  if (state.target !== state.neck || !matchesPreset({ ...louise, ...louise.fit(state.neck, 0) })) return;
-  const key = storageKey + '.louise';
+function updateOriginalPreset() {
+  // Só atualiza uma cópia intacta do modelo anterior. Respeita o desfazer após recarregar.
+  const model = PRESETS.find(preset => preset.previous && matchesPreset({ ...preset, ...preset.previous(state.neck) }));
+  if (!model) return;
+  const key = storageKey + '.' + model.id;
   try {
     if (localStorage.getItem(key)) return;
     localStorage.setItem(key, '1');
   } catch { return; }
   remember();
-  loadPreset(presetFor(louise));
-  notify('Louise atualizada. Desfazer recupera o tamanho anterior.');
+  loadPreset(presetFor(model));
+  notify(model.name + ' atualizada. Desfazer recupera a montagem anterior.');
 }
 function loadPreset(preset) {
   // Every bead, including mirrored pieces, gets its own editable copy.
@@ -803,6 +804,6 @@ new ResizeObserver(() => {
   cancelAnimationFrame(resized);
   resized = requestAnimationFrame(() => { if (!$('bench-view').hidden) { drawPreviews(); updateEditor(); } });
 }).observe($('wire-scroll'));
-updateOriginalFit();
+updateOriginalPreset();
 save();
 showView();

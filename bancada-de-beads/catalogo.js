@@ -164,6 +164,11 @@ export const CATALOG = [
     width: 5, height: 3, color: '#B6BCC5', estimated: true },
   { id: 'clasp', name: 'Fecho lagosta', shape: 'clasp', family: 'Metálicas',
     width: 10, height: 5, color: '#B6BCC5', estimated: true },
+  // Vidros da Emily. As medidas foram estimadas a partir da foto.
+  { id: 'glass-heart', name: 'Coração de vidro', shape: 'glassHeart', family: 'Cristais',
+    width: 9, height: 8, color: '#75BEC6', estimated: true },
+  { id: 'prism-ball', name: 'Cristal furta-cor', shape: 'prismBall', family: 'Cristais',
+    width: 9, height: 9, color: '#D8D3E9', estimated: true },
 ];
 
 // As ferragens são materiais de montagem. Não ocupam posições na sequência.

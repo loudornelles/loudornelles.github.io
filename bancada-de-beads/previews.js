@@ -6,7 +6,10 @@ export const DEFAULT_THREAD_COLOR = '#978362';
 function resolvePieces(items) {
   return items.flatMap((item, index) => {
     const model = modelFor(item);
-    return model ? [{ index, model, color: item.color || model.color, extender: extenderLayout(item) }] : [];
+    if (!model) return [];
+    const openRing = model.id === 'jump-link' || (model.id === 'extender'
+      && (items[index - 1]?.modelId === 'eye-link' || items[index + 1]?.modelId === 'eye-link'));
+    return [{ index, model, openRing, color: item.color || model.color, extender: extenderLayout(item) }];
   });
 }
 
@@ -24,6 +27,7 @@ function surface(canvas) {
   ctx.clearRect(0, 0, width, height);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.imageSmoothingQuality = 'medium';
   return { ctx, width, height };
 }
 
@@ -38,7 +42,16 @@ function wash(ctx, path, color) {
   ctx.fill(new Path2D(path));
 }
 
-function drawThread(ctx, path, color, width) {
+// A corrente se conecta à borda da argola. O centro fica vazado nas duas vistas.
+function ringOpening(mask, x, y, diameter) {
+  const radius = diameter * .34;
+  mask.moveTo(x + radius, y);
+  mask.arc(x, y, radius, 0, 2 * PI);
+}
+
+function drawThread(ctx, path, color, width, mask) {
+  ctx.save();
+  ctx.clip(mask, 'evenodd');
   ctx.save();
   ctx.translate(0, width * 0.45);
   ctx.strokeStyle = 'rgba(64, 45, 34, 0.23)';
@@ -55,6 +68,7 @@ function drawThread(ctx, path, color, width) {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
   ctx.lineWidth = width * 0.30;
   ctx.stroke(path);
+  ctx.restore();
   ctx.restore();
 }
 
@@ -134,9 +148,17 @@ export function drawLine(canvas, items, selectedIndex, targetCm, {
   const thread = new Path2D();
   thread.moveTo(edge, threadY(edge));
   thread.quadraticCurveTo(midpoint, 2 * bottom - threadY(edge), width - edge, threadY(edge));
-  drawThread(ctx, thread, threadColor, Math.max(1.35, unit * 0.43));
-
   let cursor = midpoint - length * unit / 2;
+  const mask = new Path2D();
+  mask.rect(0, 0, width, height);
+  let edgeX = cursor;
+  for (const { model, openRing } of pieces) {
+    const w = model.width * unit;
+    const cx = edgeX + w / 2;
+    if (openRing) ringOpening(mask, cx, threadY(cx), w);
+    edgeX += w;
+  }
+  drawThread(ctx, thread, threadColor, Math.max(1.35, unit * 0.43), mask);
   const regions = [];
   let lifted;
   for (const piece of pieces) {
@@ -378,7 +400,8 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
   const thread = new Path2D();
   thread.moveTo(points[0].x, points[0].y);
   for (const p of points.slice(1)) thread.lineTo(p.x, p.y);
-  drawThread(ctx, thread, threadColor, 1.15);
+  const mask = new Path2D();
+  mask.rect(-width / (2 * scale), -anchorY, width / scale, height / scale);
 
   const visible = [];
   // Measure from the centre front. On the rear arc the first bead is
@@ -394,11 +417,13 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
       const a = pointAt(points, center - model.width / 2);
       const b = pointAt(points, center + model.width / 2);
       const p = pointAt(points, center);
+      if (piece.openRing) ringOpening(mask, p.x, p.y, model.width);
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
       visible.push({ ...piece, p, angle, depth: Math.abs(distance) });
     }
     cursor += model.width;
   }
+  drawThread(ctx, thread, threadColor, 1.15, mask);
   // Near the sides the string turns away from the viewer. Centres get closer
   // in projection, while a round pearl keeps its diameter and overlaps its neighbours.
   visible.sort((a, b) => b.depth - a.depth);
