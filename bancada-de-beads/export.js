@@ -1,4 +1,4 @@
-import { strandSize } from './beads.js';
+import { extenderHeight, strandSize } from './beads.js';
 import { drawLine, drawNeck } from './previews.js';
 
 const formatNumber = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
@@ -26,10 +26,15 @@ modal.addEventListener('click', event => {
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) modal.close();
 });
 
+function lineHeight(items, minimum) {
+  const longest = items.reduce((max, item) => Math.max(max, extenderHeight(item)), 0);
+  return Math.max(minimum, Math.min(1440, Math.ceil(136 + 9 * longest)));
+}
+
 function picture(items, targetCm, neckCm, neckView, threadColor) {
   const canvas = document.createElement('canvas');
   canvas.width = 1440;
-  canvas.height = neckView ? 1090 : 610;
+  canvas.height = neckView ? 1090 : lineHeight(items, 322) + 288;
   const ctx = canvas.getContext('2d');
   const w = canvas.width;
   const h = canvas.height;
@@ -62,7 +67,8 @@ function picture(items, targetCm, neckCm, neckView, threadColor) {
 
   const { mm, estimated } = strandSize(items);
   const used = (estimated ? '≈ ' : '') + cm(mm / 10);
-  const measures = [['Comprimento-alvo', cm(targetCm)], ['Ocupado pelas contas', used], ['Peças no fio', String(items.length)]];
+  const count = items.reduce((n, item) => n + 1 + (item.children?.length || 0), 0);
+  const measures = [['Comprimento-alvo', cm(targetCm)], ['Ocupado no fio', used], ['Total de peças', String(count)]];
   if (neckView) measures.push(['Pescoço', cm(neckCm)]);
   const colWidth = (w - 104) / measures.length;
   measures.forEach(([label, value], i) => {
@@ -105,7 +111,7 @@ function open(items, targetCm, neckCm, expanded, threadColor) {
     if (expanded) {
       display = document.createElement('canvas');
       display.width = 1280;
-      display.height = view === 'neck' ? 960 : 410;
+      display.height = view === 'neck' ? 960 : lineHeight(items, 410);
       if (view === 'neck') drawNeck(display, items, targetCm, neckCm, threadColor);
       else drawLine(display, items, -1, targetCm, { exporting: true, threadColor });
     }

@@ -1,5 +1,5 @@
-import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel } from './beads.js';
-import { ACCESSORIES } from './catalogo.js';
+import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight } from './beads.js';
+import { ACCESSORIES, EXTENDER } from './catalogo.js';
 import { shopLink } from './shop.js';
 import { DEFAULT_THREAD_COLOR, drawLine, drawNeck } from './previews.js';
 import { icon, insertIcons } from './icons.js';
@@ -8,7 +8,7 @@ import { openExport, openNeck } from './export.js';
 
 const $ = id => document.getElementById(id);
 const threadPresets = document.querySelectorAll('.thread-presets button');
-const byId = new Map(CATALOG.map(model => [model.id, model]));
+const byId = new Map([...CATALOG, EXTENDER].map(model => [model.id, model]));
 const catalogItems = [...CATALOG, ...ACCESSORIES];
 const fmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
 const storageKey = 'bancada-de-beads.rascunho.v1';
@@ -19,25 +19,36 @@ const sample = ['pearl','spacer','crystal','pearl','flower','oval','spacer','str
 function savedColor(value, fallback) {
   return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value.toUpperCase() : fallback;
 }
+function restorePieces(items, hanging = false) {
+  if (!Array.isArray(items)) return [];
+  const result = [];
+  for (const item of items) {
+    const model = byId.get(item?.modelId);
+    if (!model || (hanging && model === EXTENDER)) continue;
+    const restored = { modelId: model.id, color: savedColor(item.color, model.color) };
+    if (model.estimated && numberInRange(item.width, 0.1, 100, 0)) restored.width = item.width;
+    if (model === EXTENDER) restored.children = restorePieces(item.children, true);
+    result.push(restored);
+  }
+  return result;
+}
 function readDraft() {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey));
     if (data && Array.isArray(data.items)) {
-      const items = data.items.filter(item => item && byId.has(item.modelId)).map(item => {
-        const model = byId.get(item.modelId);
-        const restored = { modelId: model.id, color: savedColor(item.color, model.color) };
-        if (model.estimated && numberInRange(item.width, 0.1, 100, 0)) restored.width = item.width;
-        return restored;
-      });
+      const items = restorePieces(data.items);
+      const selected = Math.min(items.length - 1, Math.max(0, Number.isInteger(data.selected) ? data.selected : 0));
+      const children = items[selected]?.children;
+      const selectedChild = Number.isInteger(data.selectedChild) && children?.[data.selectedChild] ? data.selectedChild : -1;
       return {
-        items, selected: Math.min(items.length - 1, Math.max(0, Number.isInteger(data.selected) ? data.selected : 0)),
+        items, selected, selectedChild, onExtender: !!children && (selectedChild >= 0 || data.onExtender === true),
         target: numberInRange(data.target, 15, 150, 38), neck: numberInRange(data.neck, 25, 60, 34),
         threadColor: savedColor(data.threadColor, DEFAULT_THREAD_COLOR)
       };
     }
   } catch { /* A fresh draft also works with browser storage disabled. */ }
   const items = sample.filter(id => byId.has(id)).map(id => piece(byId.get(id)));
-  return { items, selected: Math.min(7, items.length - 1), target: 38, neck: 34, threadColor: DEFAULT_THREAD_COLOR };
+  return { items, selected: Math.min(7, items.length - 1), selectedChild: -1, onExtender: false, target: 38, neck: 34, threadColor: DEFAULT_THREAD_COLOR };
 }
 function numberInRange(n, min, max, fallback) {
   return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
@@ -88,10 +99,24 @@ function notify(message) {
 }
 function showEditor() {
   $('editor').scrollIntoView({ block: 'nearest' });
-  $('swap').focus({ preventScroll: true });
+  ($('swap').hidden ? $('piece-width') : $('swap')).focus({ preventScroll: true });
 }
-function selectPiece(index) {
+function selectedPiece() {
+  const main = state.items[state.selected];
+  return state.selectedChild < 0 ? main : main.children[state.selectedChild];
+}
+function setSelection(index, child = -1, editExtender = true) {
   state.selected = index;
+  state.selectedChild = child;
+  state.onExtender = !!state.items[index]?.children && editExtender;
+}
+function focusPiece() {
+  const selector = '[data-index="' + state.selected + '"]' + (state.selectedChild < 0
+    ? ':not([data-child])' : '[data-child="' + state.selectedChild + '"]');
+  ($('wire-pieces').querySelector(selector) || $('undo')).focus({ preventScroll: true });
+}
+function selectPiece(index, child = -1) {
+  setSelection(index, child);
   activeEdit = null;
   swapping = false;
   save();
@@ -100,19 +125,41 @@ function selectPiece(index) {
     requestAnimationFrame(showEditor);
   } else {
     render();
-    $('wire-pieces').children[index].focus({ preventScroll: true });
+    focusPiece();
   }
+}
+function addExtender() {
+  if (family === 'Acessórios') $('filters').firstElementChild.click();
+  mutate(() => {
+    const index = state.selected + 1;
+    const color = state.threadColor === DEFAULT_THREAD_COLOR ? EXTENDER.color : state.threadColor;
+    state.items.splice(index, 0, { modelId: EXTENDER.id, color, children: [] });
+    setSelection(index);
+  });
+  focusPiece();
+  notify('Escolha as contas do extensor no catálogo.');
+}
+function finishExtender() {
+  setSelection(state.selected, -1, false);
+  activeEdit = null;
+  finishChange();
+  notify('As próximas contas vão para o fio principal.');
 }
 function addModel(model) {
   const replace = swapping && state.selected >= 0;
+  const hanging = state.onExtender;
   mutate(() => {
-    if (replace) state.items[state.selected] = piece(model);
+    if (hanging) {
+      const children = state.items[state.selected].children;
+      if (!replace) state.selectedChild = children.length;
+      children[state.selectedChild] = piece(model);
+    } else if (replace) state.items[state.selected] = piece(model);
     else {
       state.items.push(piece(model));
-      state.selected = state.items.length - 1;
+      setSelection(state.items.length - 1);
     }
   });
-  notify(model.name + (replace ? ' · peça trocada' : ' · adicionada ao fio'));
+  notify(model.name + (replace ? ' · peça trocada' : hanging ? ' · no extensor' : ' · adicionada ao fio'));
 }
 function drawCatalog() {
   const visible = catalogItems.filter(model => {
@@ -169,8 +216,12 @@ function setupCatalog() {
   }
 }
 function updateCatalogHelp() {
+  $('catalog-finish').hidden = !state.onExtender;
+  $('catalog').classList.toggle('hanging', state.onExtender);
   if (family === 'Acessórios') {
     $('catalog-help').textContent = 'As ferragens são materiais de montagem e não entram no comprimento do fio.';
+  } else if (state.onExtender && !swapping) {
+    $('catalog-help').textContent = 'Toque para pendurar uma conta no extensor da posição ' + (state.selected + 1) + '.';
   } else {
     $('catalog-help').textContent = swapping ? 'Escolha no catálogo a peça que vai substituir a selecionada.' : 'Toque em uma peça com + para adicioná-la ao fio.';
   }
@@ -200,80 +251,153 @@ function drawRuler(unit, zero) {
     }
   }
 }
+function hitButton(hit, siblings, parent = -1) {
+  const vertical = parent >= 0;
+  const index = vertical ? parent : hit.index;
+  const child = vertical ? hit.index : -1;
+  const main = state.items[index];
+  const model = modelFor(vertical ? main.children[child] : main);
+  const button = document.createElement('button');
+  button.dataset.index = index;
+  if (vertical) button.dataset.child = child;
+  const label = vertical ? 'conta ' + (child + 1) + ' do extensor ' + (index + 1) : 'peça ' + (index + 1);
+  button.setAttribute('aria-label', 'Selecionar ' + label + ', ' + model.name);
+  button.setAttribute('aria-pressed', String(state.selected === index && state.selectedChild === child));
+  button.title = model.name + ' · ' + widthLabel(model);
+  // Expand across the drag direction only, keeping neighbouring targets separate.
+  const width = vertical ? Math.max(16, hit.width) : hit.width;
+  const height = vertical ? hit.height : Math.max(hit.height + 6, 40);
+  button.style.left = hit.x + (hit.width - width) / 2 + 'px';
+  button.style.top = hit.y + (hit.height - height) / 2 + 'px';
+  button.style.width = width + 'px';
+  button.style.height = height + 'px';
+  button.onclick = () => selectPiece(index, child);
+  if (siblings.length > 1) {
+    button.className = vertical ? 'drag-y' : 'drag-x';
+    button.onpointerdown = event => {
+      if (drag || !event.isPrimary || event.button !== 0) return;
+      button.setPointerCapture(event.pointerId);
+      const start = vertical ? event.clientY : event.clientX;
+      drag = { pointerId: event.pointerId, start, parent, from: hit.index, hits: siblings, to: null };
+    };
+  }
+  button.onkeydown = event => {
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+    event.preventDefault();
+    if (!event.repeat) removePiece(index, child);
+  };
+  return button;
+}
 function drawPreviews() {
   drag = null;
-  const { items, selected, target, neck, threadColor } = state;
-  const hits = drawLine($('wire-preview'), items, selected, target, { threadColor });
-  const layer = $('wire-pieces');
-  layer.classList.remove('dragging');
-  $('wire-hint').textContent = hits.length > 1 ? 'Arraste para mover' : 'Vista em linha';
-  layer.replaceChildren();
+  const { items, selected, selectedChild, target, neck, threadColor } = state;
+  const canvas = $('wire-preview');
+  const board = canvas.parentElement;
+  const longest = items.reduce((max, item) => Math.max(max, extenderHeight(item)), 0);
+  if (longest) {
+    const unit = Math.min(4.6, canvas.clientWidth * .9 / strandSize(items).mm);
+    const height = Math.min(360, Math.max(100, Math.ceil(45 + unit * (longest + 7))));
+    board.style.setProperty('--stage-height', height + 'px');
+  }
+  board.classList.toggle('with-extenders', !!longest);
+  const hits = drawLine(canvas, items, selected, target, { threadColor, selectedChild });
+  wire.classList.remove('dragging');
+  const movable = hits.length > 1 || hits.some(hit => hit.children?.length > 1);
+  $('wire-hint').textContent = movable ? 'Arraste para mover' : 'Vista em linha';
+  wire.replaceChildren();
+  for (const hit of hits) wire.append(hitButton(hit, hits));
   for (const hit of hits) {
-    const item = items[hit.index];
-    const model = modelFor(item);
-    const button = document.createElement('button');
-    button.setAttribute('aria-label','Selecionar conta ' + (hit.index + 1) + ', ' + model.name);
-    button.setAttribute('aria-pressed', String(selected === hit.index));
-    button.title = model.name + ' · ' + widthLabel(model);
-    button.style.left = hit.x + 'px';
-    button.style.top = Math.min(hit.y - 3, hit.y + hit.height/2 - 20) + 'px';
-    button.style.width = hit.width + 'px';
-    button.style.height = Math.max(hit.height + 6, 40) + 'px';
-    button.onclick = () => selectPiece(hit.index);
-    button.onpointerdown = event => {
-      if (drag || !event.isPrimary || event.button !== 0 || hits.length < 2) return;
-      button.setPointerCapture(event.pointerId);
-      drag = { pointerId: event.pointerId, startX: event.clientX, from: hit.index, hits, to: null };
-    };
-    button.onkeydown = event => {
-      if (event.key !== 'Delete' && event.key !== 'Backspace') return;
-      event.preventDefault();
-      if (!event.repeat) removePiece(hit.index);
-    };
-    layer.append(button);
+    for (const child of hit.children || []) wire.append(hitButton(child, hit.children, hit.index));
   }
   const unit = hits.length ? hits[0].width / modelFor(items[0]).width : 4;
   drawRuler(unit, hits.length ? hits[0].x : 0);
   drawNeck($('neck-preview'), items, target, neck, threadColor);
 }
+function updateExtender() {
+  $('extender-panel').hidden = !state.onExtender;
+  if (!state.onExtender) return;
+  const ring = state.items[state.selected];
+  const count = ring.children.length;
+  $('extender-title').textContent = 'Extensor na posição ' + (state.selected + 1) + ' · ≈ ' + fmt.format(extenderHeight(ring)) + ' mm de altura';
+  $('extender-help').textContent = count > 1
+    ? 'Arraste a argola para mover o conjunto ou as contas para mudar a ordem na vertical.'
+    : 'Pendure contas pelo catálogo. Para mover o conjunto, arraste a argola no fio.';
+  const track = $('extender-pieces');
+  track.replaceChildren();
+  [ring, ...ring.children].forEach((item, i) => {
+    const button = document.createElement('button');
+    const canvas = document.createElement('canvas');
+    const model = modelFor(item);
+    button.setAttribute('aria-pressed', String(state.selectedChild === i - 1));
+    button.title = i ? 'Conta ' + i + ' · ' + model.name : 'Selecionar a argola para mover ou editar o extensor';
+    button.setAttribute('aria-label', button.title);
+    button.append(canvas, i ? String(i) : 'Argola');
+    button.onclick = () => selectPiece(state.selected, i - 1);
+    track.append(button);
+    renderSwatch(canvas, model, item.color);
+  });
+  const active = track.children[state.selectedChild + 1];
+  if (active.offsetLeft < track.scrollLeft || active.offsetLeft + active.offsetWidth > track.scrollLeft + track.clientWidth) {
+    track.scrollLeft = active.offsetLeft - track.clientWidth / 2;
+  }
+}
 function updateEditor() {
-  const item = state.items[state.selected];
+  updateExtender();
+  const item = selectedPiece();
+  const vertical = state.selectedChild >= 0;
+  const ring = !!item?.children;
+  const position = vertical ? state.selectedChild : state.selected;
+  const sequence = vertical ? state.items[state.selected].children : state.items;
+  $('edit-title').textContent = ring ? 'Editar extensor' : 'Editar conta';
   $('editor-content').hidden = !item;
   $('editor-empty').hidden = !!item;
   $('selected-no').hidden = !item;
   $('quick-remove').disabled = !item;
   $('quick-edit').disabled = !item;
-  $('wire-selection').textContent = item ? byId.get(item.modelId).name + ' · ' + (state.selected + 1) : '';
-  $('quick-remove').title = item ? 'Remover ' + byId.get(item.modelId).name + ' da posição ' + (state.selected + 1) : '';
+  $('wire-selection').textContent = item ? byId.get(item.modelId).name + ' · ' + (position + 1) : '';
+  const removal = ring ? 'Remover extensor e todas as contas penduradas' : vertical ? 'Remover conta do extensor' : 'Remover conta do fio';
+  for (const button of [$('quick-remove'), $('remove')]) {
+    button.title = removal;
+    button.setAttribute('aria-label', removal);
+  }
   if (!item) return;
   const model = modelFor(item);
-  $('selected-no').textContent = 'Peça ' + String(state.selected + 1).padStart(2,'0');
+  $('selected-no').textContent = (vertical ? 'Pendente ' : 'Peça ') + String(position + 1).padStart(2,'0');
   $('selected-name').textContent = model.name;
-  $('selected-size').textContent = widthLabel(model) + ' no fio';
-  $('selected-pack').hidden = !model.pack;
-  $('selected-pack').textContent = model.pack || '';
+  $('selected-size').textContent = widthLabel(model) + (vertical ? ' de largura' : ' no fio');
+  $('size-label').textContent = ring ? 'Diâmetro da argola (mm)' : vertical ? 'Largura da conta (mm)' : 'Largura no fio (mm)';
+  $('color-label').textContent = ring ? 'Cor do extensor' : 'Cor da conta';
+  $('swap').hidden = ring;
+  $('editor').classList.toggle('vertical', vertical);
+  for (const chip of $('palette').querySelectorAll('.metal')) chip.hidden = !ring;
+  $('selected-pack').hidden = !ring && !model.pack;
+  $('selected-pack').textContent = ring ? 'Só a argola ocupa espaço no fio. A altura inclui a alça e a ponta da haste.' : model.pack || '';
   $('piece-size').hidden = !byId.get(item.modelId).estimated;
   $('piece-width').value = model.width;
   $('color-code').textContent = item.color;
   renderSwatch($('selected-art'), model, item.color);
   for (const chip of $('palette').querySelectorAll('button')) chip.setAttribute('aria-pressed', String(chip.dataset.color === item.color));
   $('free-color').value = item.color;
-  $('left').disabled = state.selected === 0;
-  $('right').disabled = state.selected === state.items.length-1;
+  $('left').disabled = position === 0;
+  $('right').disabled = position === sequence.length - 1;
+  $('left').setAttribute('aria-label', vertical ? 'Mover conta para cima' : 'Mover peça para a esquerda');
+  $('right').setAttribute('aria-label', vertical ? 'Mover conta para baixo' : 'Mover peça para a direita');
   $('swap').innerHTML = icon(swapping ? 'close' : 'swap') + (swapping ? 'Cancelar' : 'Trocar');
   $('swap').setAttribute('aria-pressed', String(swapping));
 }
 function setupPalette() {
-  for (const [color, name] of defaultPalette) {
+  const metals = [...threadPresets].map(button => [button.value, button.textContent]);
+  for (const [color, name] of [...defaultPalette, ...metals]) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'color-chip';
+    if (metals.some(([value]) => value === color)) btn.classList.add('metal');
     btn.dataset.color = color;
     btn.style.setProperty('--chip', color);
-    btn.setAttribute('aria-label', 'Cor ' + name);
-    btn.title = name;
+    btn.title = btn.classList.contains('metal') ? name + ' do extensor' : name;
+    btn.setAttribute('aria-label', 'Cor ' + btn.title);
     btn.onclick = () => {
-      if (state.items[state.selected].color !== color) mutate(() => { state.items[state.selected].color = color; });
+      if (selectedPiece().color !== color) mutate(() => { selectedPiece().color = color; });
     };
     $('palette').append(btn);
   }
@@ -282,7 +406,7 @@ function setupPalette() {
   picker.title = 'Escolher cor livre';
   picker.innerHTML = icon('pipette') + '<input id="free-color" type="color" aria-label="Escolher cor livre">';
   $('palette').append(picker);
-  liveSetting($('free-color'), x => x.toUpperCase(), () => state.items[state.selected]?.color, value => { state.items[state.selected].color = value; });
+  liveSetting($('free-color'), x => x.toUpperCase(), () => selectedPiece()?.color, value => { selectedPiece().color = value; });
 }
 function liveSetting(element, parse, current, apply) {
   // Many native pickers and sliders send multiple input events for one gesture.
@@ -318,7 +442,9 @@ function render() {
   $('neck').value = state.neck;
   $('neck').style.setProperty('--fill', (state.neck-25)/35*100 + '%');
   $('neck-value').textContent = fmt.format(state.neck) + ' cm';
-  $('piece-count').textContent = quantity(state.items.length);
+  const count = state.items.reduce((n, item) => n + (item.children?.length || 0) + 1, 0);
+  $('piece-count').textContent = state.items.some(item => item.children)
+    ? count + (count === 1 ? ' peça' : ' peças') : quantity(count);
   const { mm, estimated } = strandSize(state.items);
   const prefix = estimated ? '≈ ' : '';
   const difference = Math.round((state.target*10-mm) * 1000)/1000;
@@ -355,39 +481,56 @@ function showView() {
   if (!list) drawCatalog();
   render();
 }
-function reordered(from, to) {
+function reordered(from, to, parent) {
   const items = state.items.slice();
-  const [bead] = items.splice(from, 1);
-  items.splice(to, 0, bead);
+  let sequence = items;
+  if (parent >= 0) {
+    sequence = items[parent].children.slice();
+    items[parent] = { ...items[parent], children: sequence };
+  }
+  const [bead] = sequence.splice(from, 1);
+  sequence.splice(to, 0, bead);
   return items;
 }
-function move(from, to) {
-  if (!state.items[from] || !state.items[to] || from === to) return;
+function move(from, to, parent) {
+  const sequence = parent < 0 ? state.items : state.items[parent].children;
+  if (from === to || !sequence[from] || !sequence[to]) return;
   mutate(() => {
-    state.items = reordered(from, to);
-    state.selected = to;
+    state.items = reordered(from, to, parent);
+    if (parent >= 0) setSelection(parent, to);
+    else setSelection(to);
   });
+}
+function moveSelected(direction) {
+  const vertical = state.selectedChild >= 0;
+  const from = vertical ? state.selectedChild : state.selected;
+  move(from, from + direction, vertical ? state.selected : -1);
 }
 function previewDrag(event) {
   if (drag?.pointerId !== event.pointerId) return;
-  const { from, hits, startX } = drag;
-  const dx = event.clientX - startX;
-  if (drag.to === null && Math.abs(dx) < 4) return;
+  const { from, hits, start, parent } = drag;
+  const vertical = parent >= 0;
+  const pointer = vertical ? event.clientY : event.clientX;
+  const delta = pointer - start;
+  if (drag.to === null && Math.abs(delta) < 4) return;
 
-  const layer = $('wire-pieces');
-  layer.classList.add('dragging');
-  // Use the original hit regions so beads of different widths don't shift the drop targets.
-  const x = event.clientX - layer.getBoundingClientRect().left;
-  const index = hits.findIndex(hit => x < hit.x + hit.width);
+  wire.classList.add('dragging');
+  // Keep the original hit regions stable even as the pieces make room.
+  const bounds = wire.getBoundingClientRect();
+  const location = pointer - (vertical ? bounds.top : bounds.left);
+  const index = hits.findIndex(hit => location < (vertical ? hit.y + hit.height : hit.x + hit.width));
   const to = index < 0 ? hits.length - 1 : index;
   if (drag.to !== to) {
     drag.to = to;
-    drag.items = reordered(from, to);
+    drag.items = reordered(from, to, parent);
     $('wire-hint').textContent = 'Posição ' + (to + 1) + ' de ' + hits.length;
     drawNeck($('neck-preview'), drag.items, state.target, state.neck, state.threadColor);
   }
-  const dragX = hits[from].x + hits[from].width / 2 + dx;
-  drawLine($('wire-preview'), drag.items, to, state.target, { threadColor: state.threadColor, dragX });
+  const hit = hits[from];
+  const lift = vertical
+    ? { selectedChild: to, dragY: hit.y + hit.height / 2 + delta }
+    : { dragX: hit.x + hit.width / 2 + delta };
+  drawLine($('wire-preview'), drag.items, vertical ? parent : to, state.target, { threadColor: state.threadColor, ...lift });
 }
 function cancelDrag() {
   if (drag) drawPreviews();
@@ -397,12 +540,12 @@ wire.onpointermove = previewDrag;
 wire.onpointerup = event => {
   if (drag?.pointerId !== event.pointerId) return;
   previewDrag(event);
-  const { from, to } = drag;
+  const { from, to, parent } = drag;
   drag = null;
   if (to === null) return; // A normal click selects the bead.
-  if (to === from) return selectPiece(from);
-  move(from, to);
-  wire.children[to].focus({ preventScroll: true });
+  if (to === from) return parent < 0 ? selectPiece(from) : selectPiece(parent, from);
+  move(from, to, parent);
+  focusPiece();
 };
 wire.onpointercancel = wire.onlostpointercapture = event => {
   if (drag?.pointerId === event.pointerId) cancelDrag();
@@ -420,16 +563,18 @@ function changeTarget(value) {
 insertIcons();
 setupCatalog();
 setupPalette();
+$('add-extender').onclick = addExtender;
+$('finish-extender').onclick = $('catalog-finish').onclick = finishExtender;
 $('new-wire').onclick = () => {
   mutate(() => {
     state.items = [];
-    state.selected = -1;
+    setSelection(-1);
   });
   notify('Fio vazio. Desfazer recupera a montagem anterior.');
 };
 $('undo').onclick = undo;
 $('mirror').onclick = () => {
-  mutate(() => { state.items = state.items.concat([...state.items].reverse().map(item => ({...item}))); });
+  mutate(() => { state.items = state.items.concat(structuredClone(state.items).reverse()); });
   notify('Cópia espelhada adicionada ao fio.');
 };
 $('swap').onclick = () => {
@@ -442,31 +587,35 @@ $('swap').onclick = () => {
     $('tiles').querySelector('button')?.focus({preventScroll:true});
   }
 };
-function removePiece(index) {
-  if (!state.items[index]) return;
-  const fromWire = $('wire-pieces').contains(document.activeElement);
+function removePiece(index, child = -1) {
+  const item = state.items[index];
+  if (!item) return;
+  const fromWire = wire.contains(document.activeElement);
   mutate(() => {
-    state.items.splice(index, 1);
-    state.selected = Math.min(index, state.items.length - 1);
+    if (child >= 0) {
+      item.children.splice(child, 1);
+      setSelection(index, Math.min(child, item.children.length - 1));
+    } else {
+      state.items.splice(index, 1);
+      setSelection(Math.min(index, state.items.length - 1), -1, false);
+    }
   });
-  if (fromWire) {
-    const next = $('wire-pieces').children[state.selected] || $('undo');
-    next.focus({ preventScroll: true });
-  }
+  if (child < 0 && item.children?.length) notify('Extensor removido com as contas. Use Desfazer para recuperar.');
+  if (fromWire) focusPiece();
 }
 $('quick-edit').onclick = showEditor;
 $('apply-width').onclick = () => {
   const input = $('piece-width');
-  const item = state.items[state.selected];
+  const item = selectedPiece();
   if (!input.reportValidity() || !item || item.width === input.valueAsNumber) return;
   mutate(() => { item.width = input.valueAsNumber; });
 };
 $('piece-width').onkeydown = event => {
   if (event.key === 'Enter') $('apply-width').click();
 };
-$('quick-remove').onclick = $('remove').onclick = () => removePiece(state.selected);
-$('left').onclick = () => move(state.selected, state.selected - 1);
-$('right').onclick = () => move(state.selected, state.selected + 1);
+$('quick-remove').onclick = $('remove').onclick = () => removePiece(state.selected, state.selectedChild);
+$('left').onclick = () => moveSelected(-1);
+$('right').onclick = () => moveSelected(1);
 $('target-plus').onclick = () => changeTarget(Math.min(150,state.target+1));
 $('target-minus').onclick = () => changeTarget(Math.max(15,state.target-1));
 $('target').onchange = () => changeTarget($('target').valueAsNumber);

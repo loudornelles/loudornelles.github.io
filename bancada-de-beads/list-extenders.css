@@ -1,0 +1,52 @@
+.sequence.has-extenders {
+  align-items: flex-start;
+  row-gap: 16px;
+}
+.has-extenders .sequence-chip {
+  position: relative;
+  width: 60px;
+  height: 48px;
+  justify-content: center;
+  padding: 8px 0 0;
+}
+.has-extenders .sequence-number {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+}
+.extender-column > .sequence-chip {
+  background: var(--blush);
+  border-color: var(--pink-edge);
+}
+.extender-stack {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.extender-stack li::before {
+  content: '';
+  display: block;
+  height: 8px;
+  width: 2px;
+  margin: auto;
+  background: var(--metal);
+  box-shadow: 0 0 0 0.5px #786c6733;
+}
+.extender-stack .sequence-chip:not(:hover) {
+  background: var(--paper);
+}
+.extender-stack .sequence-number {
+  color: var(--accent);
+}
+.extender-caption {
+  display: block;
+  margin-top: 5px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 380px) {
+  .has-extenders .sequence-chip { width: 54px; }
+  #list-count { text-align: center; }
+}

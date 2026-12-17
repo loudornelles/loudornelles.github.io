@@ -1,7 +1,7 @@
-import { CATALOG } from './catalogo.js';
+import { CATALOG, EXTENDER } from './catalogo.js';
 export { CATALOG };
 
-const models = new Map(CATALOG.map(model => [model.id, model]));
+const models = new Map([...CATALOG, EXTENDER].map(model => [model.id, model]));
 
 // A measured piece retains its own size through moves, mirroring and draft reloads.
 export function modelFor(item) {
@@ -25,6 +25,28 @@ export function strandSize(items) {
     if (model.estimated) estimated = true;
   }
   return { mm: Math.round(mm * 1000) / 1000, estimated };
+}
+
+// Vertical distances in mm from the centre of the ring. The pin has a
+// 3 mm loop above the beads and a 1 mm stop below them.
+export function extenderLayout(item) {
+  if (item?.modelId !== EXTENDER.id) return;
+  const ring = modelFor(item);
+  let y = ring.height / 2 + 3;
+  let width = Math.max(ring.width, 2.6);
+  const children = [];
+  for (const [index, child] of (item.children || []).entries()) {
+    const model = modelFor(child);
+    if (!model) continue;
+    children.push({ index, model, color: child.color || model.color, y: y + model.height / 2 });
+    y += model.height;
+    width = Math.max(width, model.width);
+  }
+  return { children, width, height: y + 1 };
+}
+
+export function extenderHeight(item) {
+  return extenderLayout(item)?.height ?? 0;
 }
 
 const white = '#ffffff';
@@ -586,8 +608,31 @@ function jumpRings(ctx, color) {
   }
 }
 
+function extender(ctx, color) {
+  const ring = new Path2D();
+  ring.arc(0, 0, 42, -.73, 5.52);
+  shape(ctx, ring, null, mix(color, dark, .75), 15);
+  shape(ctx, ring, null, metal(ctx, color), 11);
+  shape(ctx, 'M-40 -8 Q-37 -28 -20 -35 M38 15 Q33 30 20 35', null, '#fffC', 3);
+  shape(ctx, 'M26 -25 L35 -34', null, mix(color, dark, .6), 2);
+}
+
+// Coordinates here are in mm, relative to the ring centre.
+export function drawPin(ctx, color, radius, height) {
+  const finish = linear(ctx, -1, 0, 1, 0, [
+    [0, mix(color, dark, .5)], [.38, mix(color, white, .8)], [.61, color], [1, mix(color, dark, .55)]
+  ]);
+  const eye = new Path2D();
+  eye.ellipse(0, radius + .95, .93, 1.62, .15, 0, Math.PI * 2);
+  eye.moveTo(0, radius + 2.57);
+  eye.lineTo(0, height - .5);
+  shape(ctx, eye, null, mix(color, dark, .64), .73);
+  shape(ctx, eye, null, finish, .42);
+  ellipse(ctx, 0, height - .5, 1.04, .5, finish);
+}
+
 const painters = {
-  auroraDrop, fanLeaf, filigree, ricePearl, apple, lemon, goldFlakes, eyePins, jumpRings,
+  auroraDrop, fanLeaf, filigree, ricePearl, apple, lemon, goldFlakes, eyePins, jumpRings, extender,
   pearl, strawberry, crystal, spacer, heart, cube, drop, seed,
   facetedDrop, leaf, blossom, butterfly, raspberry,
   floralSpacer: (ctx, color) => blossom(ctx, color, true),

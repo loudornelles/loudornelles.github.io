@@ -1,5 +1,8 @@
 const glassStarUrl = 'https://onelink.shein.com/64/6bd6jwzb6wea?ismg_ol=AtCvvhKujEu_01_KOC-C';
 
+// A argola ocupa uma posição no fio. As contas da haste ficam em children.
+export const EXTENDER = { id: 'extender', name: 'Extensor', width: 6, height: 6, color: '#B6BCC5', estimated: true };
+
 // Modelos disponíveis na bancada. Cada id identifica uma peça nos rascunhos.
 // width é a largura ao longo do fio. height é a altura transversal. Ambas em mm.
 // Use shape para reaproveitar o desenho de outro modelo, por exemplo shape: "pearl".

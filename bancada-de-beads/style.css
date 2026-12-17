@@ -63,10 +63,78 @@ h2{font-size:clamp(25px,2.05vw,33px);letter-spacing:-.95px;line-height:1.1}
 .quantity,.soft-badge,.stage-note{font-size:10px;line-height:1.25;border:1px solid #e3d5c9;background:#fffaf2c9;color:#776255;border-radius:20px;padding:4px 8px;font-weight:550}
 #wire-preview,.hit-layer{position:absolute;left:0;top:22px;width:100%;height:94px}
 .hit-layer button{position:absolute;border-radius:5px;border:none;background:transparent;padding:0;touch-action:manipulation}
-.hit-layer button:not(:only-child){cursor:grab;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.hit-layer .drag-x,.hit-layer .drag-y{cursor:grab;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.hit-layer .drag-y{touch-action:pan-x pinch-zoom}
 .hit-layer:not(.dragging) button:hover{background:#ce9b9e19}
 .hit-layer.dragging,.hit-layer.dragging button{cursor:grabbing}
 .wire-card { container-type:inline-size; }
+#add-extender {
+  width:auto;
+  background:var(--blush);
+  color:var(--accent-dark);
+  border-color:var(--pink-edge);
+  font-weight:600;
+}
+#add-extender .icon { width:16px; height:16px; }
+#add-extender:hover { background:#f3dee2; }
+@container (max-width:610px) {
+  .wire-card .text-action:not(#add-extender) { width:30px; height:30px; }
+  .wire-card .text-action span { display:none; }
+}
+@container (max-width:420px) {
+  .wire-card .card-heading { flex-wrap:wrap; gap:10px; }
+  .wire-card .actions { width:100%; gap:6px; }
+  .wire-card .text-action:not(#add-extender) { width:36px; height:33px; }
+  #add-extender { margin-right:auto; height:33px; padding-inline:12px; }
+}
+.wire-board.with-extenders { height:calc(var(--stage-height) + 50px); }
+.wire-board.with-extenders #wire-preview,.wire-board.with-extenders .hit-layer { height:var(--stage-height); }
+#extender-panel {
+  border-radius:10px;
+  border:1px solid #ebd3d7;
+  background:#fdf2f2;
+  padding:10px 12px;
+  margin-top:10px;
+  font-size:12px;
+  color:var(--accent-dark);
+}
+.extender-top,.catalog-destination {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  justify-content:space-between;
+}
+.extender-top strong { font-weight:600; }
+#extender-help { color:#795e5d; font-size:11.5px; margin:3px 0 6px; }
+#finish-extender,#catalog-finish { flex:none; min-height:32px; color:var(--accent); border-color:var(--pink-edge); }
+#extender-pieces {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:5px;
+  overflow-x:auto;
+  padding:4px;
+  margin:-2px -4px;
+  scrollbar-width:thin;
+}
+#extender-pieces button {
+  display:flex;
+  align-items:center;
+  flex:none;
+  gap:4px;
+  padding:3px 8px 3px 4px;
+  background:var(--paper);
+  border:1px solid #ecd4d2;
+  border-radius:8px;
+  font-size:11px;
+  color:var(--ink);
+}
+#extender-pieces canvas { width:27px; height:27px; }
+#extender-pieces button[aria-pressed=true] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); color:var(--accent-dark); }
+#extender-pieces button:hover { background:#fff9f2; }
+.catalog-card.hanging .catalog-destination { margin-top:12px; }
+.catalog-card.hanging .helper { color:var(--accent); font-weight:600; margin:0; }
+.editor-card.vertical .move-controls .icon { transform:rotate(90deg); }
 .wire-tools,.piece-tools,.thread-picker,.thread-controls,.thread-presets {
   display:flex;
   align-items:center;

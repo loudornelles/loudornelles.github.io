@@ -1,4 +1,4 @@
-import { drawBead, modelFor } from './beads.js';
+import { drawBead, drawPin, extenderLayout, modelFor } from './beads.js';
 
 const PI = Math.PI;
 export const DEFAULT_THREAD_COLOR = '#978362';
@@ -6,7 +6,7 @@ export const DEFAULT_THREAD_COLOR = '#978362';
 function resolvePieces(items) {
   return items.flatMap((item, index) => {
     const model = modelFor(item);
-    return model ? [{ index, model, color: item.color || model.color }] : [];
+    return model ? [{ index, model, color: item.color || model.color, extender: extenderLayout(item) }] : [];
   });
 }
 
@@ -58,19 +58,72 @@ function drawThread(ctx, path, color, width) {
   ctx.restore();
 }
 
-export function drawLine(canvas, items, selectedIndex, targetCm, { exporting = false, threadColor = DEFAULT_THREAD_COLOR, dragX } = {}) {
+function selectionOutline(ctx, x, y, width, height, angle = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.roundRect(-width / 2 - 3, -height / 2 - 4, width + 6, height + 8, Math.min(10, width / 2));
+  ctx.fillStyle = 'rgba(172, 84, 104, .065)';
+  ctx.fill();
+  ctx.strokeStyle = '#b75f77';
+  ctx.lineWidth = 1.3;
+  ctx.setLineDash([2.6, 2.6]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Pin and beads stay vertical even where the necklace slopes on the neck.
+function drawExtender(ctx, piece, x, y, unit, selectedChild = -1, dragY) {
+  const { extender, model, color } = piece;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unit, unit);
+  drawPin(ctx, color, model.height / 2, extender.height);
+  ctx.restore();
+  const hits = [];
+  let lifted;
+  for (const child of extender.children) {
+    const width = child.model.width * unit;
+    const height = child.model.height * unit;
+    const cy = y + child.y * unit;
+    const selected = child.index === selectedChild;
+    if (selected) selectionOutline(ctx, x, cy, width, height);
+    if (selected && dragY != null) {
+      const top = y + (model.height / 2 + 3) * unit;
+      const bottom = y + (extender.height - 1) * unit;
+      const liftedY = Math.max(top + height / 2, Math.min(bottom - height / 2, dragY));
+      lifted = () => drawBead(ctx, child.model, child.color, x, liftedY, width, height);
+    } else {
+      drawBead(ctx, child.model, child.color, x, cy, width, height);
+    }
+    hits.push({ x: x - width / 2, y: cy - height / 2, width, height, index: child.index });
+  }
+  lifted?.();
+  return hits;
+}
+
+export function drawLine(canvas, items, selectedIndex, targetCm, {
+  exporting = false, threadColor = DEFAULT_THREAD_COLOR, dragX, selectedChild = -1, dragY
+} = {}) {
   const { ctx, width, height } = surface(canvas);
   const pieces = resolvePieces(items);
   const length = pieces.reduce((sum, piece) => sum + piece.model.width, 0);
   const above = pieces.reduce((max, { model }) => Math.max(max, model.height * (model.anchor ?? .5)), 0);
-  const below = pieces.reduce((max, { model }) => Math.max(max, model.height * (1 - (model.anchor ?? .5))), 0);
+  const below = pieces.reduce((max, { model, extender }) =>
+    Math.max(max, extender?.height ?? model.height * (1 - (model.anchor ?? .5))), 0);
+  const hasExtender = pieces.some(piece => piece.extender);
+  const overhang = pieces.reduce((max, { extender, model }) =>
+    Math.max(max, extender ? extender.width - model.width : 0), 0);
   const inset = Math.min(32, width * 0.055);
-  const unit = Math.min((width - inset * 2) / Math.max(length, 1), height * 0.66 / Math.max(1, above + below), height * 0.049);
   const midpoint = width / 2;
   const sag = Math.min(7, height * 0.065);
+  const available = hasExtender ? height - sag - 2 * Math.min(14, height * .12) : height * .66;
+  const limit = hasExtender && !exporting ? 4.6 : height * .049;
+  const unit = Math.min((width - inset * 2) / Math.max(length + overhang, 1), available / Math.max(1, above + below), limit);
   const halfThread = Math.max(length, targetCm * 10) * unit / 2;
   const edge = Math.max(0, midpoint - halfThread);
-  const bottom = height * 0.52 + (above - below) * unit / 2;
+  const bottom = (hasExtender ? (height + sag) / 2 : height * .52) + (above - below) * unit / 2;
   const threadY = x => bottom - sag * ((x - midpoint) / midpoint) ** 2;
 
   ctx.save();
@@ -86,35 +139,31 @@ export function drawLine(canvas, items, selectedIndex, targetCm, { exporting = f
   let cursor = midpoint - length * unit / 2;
   const regions = [];
   let lifted;
-  for (const { model, color, index } of pieces) {
+  for (const piece of pieces) {
+    const { model, color, index, extender } = piece;
     const beadWidth = model.width * unit;
     const beadHeight = model.height * unit;
     const x = cursor + beadWidth / 2;
     const y = threadY(x) + beadHeight * (.5 - (model.anchor ?? .5));
-    const angle = model.anchor ? 0 : Math.atan(-2 * sag * (x - midpoint) / (midpoint * midpoint));
-    if (index === selectedIndex && !exporting) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(angle);
-      ctx.beginPath();
-      ctx.roundRect(-beadWidth / 2 - 3, -beadHeight / 2 - 4, beadWidth + 6, beadHeight + 8, Math.min(10, beadWidth / 2));
-      ctx.fillStyle = 'rgba(172, 84, 104, .065)';
-      ctx.fill();
-      ctx.strokeStyle = '#b75f77';
-      ctx.lineWidth = 1.3;
-      ctx.setLineDash([2.6, 2.6]);
-      ctx.stroke();
-      ctx.restore();
+    const angle = model.anchor || extender ? 0 : Math.atan(-2 * sag * (x - midpoint) / (midpoint * midpoint));
+    const hit = { x: cursor, y: y - beadHeight / 2, width: beadWidth, height: beadHeight, index };
+    const selected = index === selectedIndex && !exporting;
+    const mainSelected = selected && selectedChild < 0;
+    if (mainSelected) selectionOutline(ctx, x, y, beadWidth, beadHeight, angle);
+    function paint(cx, cy) {
+      drawBead(ctx, model, color, cx, cy, beadWidth, beadHeight, angle);
+      if (extender) hit.children = drawExtender(ctx, piece, cx, cy, unit, selected ? selectedChild : -1, dragY);
     }
-    if (index === selectedIndex && !exporting && dragX != null) {
+    if (mainSelected && dragX != null) {
       // Keep the dashed outline at the drop position and paint the moving bead on top.
-      const cx = Math.max(beadWidth / 2, Math.min(width - beadWidth / 2, dragX));
+      const halfWidth = (extender?.width ?? model.width) * unit / 2;
+      const cx = Math.max(halfWidth, Math.min(width - halfWidth, dragX));
       const cy = Math.max(beadHeight / 2 + 2, y - 10);
-      lifted = () => drawBead(ctx, model, color, cx, cy, beadWidth, beadHeight, angle);
+      lifted = () => paint(cx, cy);
     } else {
-      drawBead(ctx, model, color, x, y, beadWidth, beadHeight, angle);
+      paint(x, y);
     }
-    regions.push({ x: cursor, y: y - beadHeight / 2, width: beadWidth, height: beadHeight, index });
+    regions.push(hit);
     cursor += beadWidth;
   }
   lifted?.();
@@ -257,7 +306,8 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
   const { points, drop } = fitLoop(radius, Math.max(occupied, targetCm * 10));
   const frontLength = points.at(-1).distance;
   const anchorY = 44;
-  const clearance = pieces.reduce((max, { model }) => Math.max(max, model.height * (1 - (model.anchor ?? .5)) + 2), 18);
+  const clearance = pieces.reduce((max, { model, extender }) =>
+    Math.max(max, (extender?.height ?? model.height * (1 - (model.anchor ?? .5))) + 2), 18);
   const scale = Math.min(width / (radius * 2 + 165), height / Math.max(185, anchorY + drop + clearance));
   const bg = ctx.createLinearGradient(0, 0, width, height);
   bg.addColorStop(0, '#f4e7d9');
@@ -278,24 +328,27 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
 
   const visible = [];
   let cursor = (frontLength - occupied) / 2;
-  for (const { model, color } of pieces) {
+  for (const piece of pieces) {
+    const { model } = piece;
     const center = cursor + model.width / 2;
     if (center >= 0 && center <= frontLength) {
       const a = pointAt(points, cursor);
       const b = pointAt(points, cursor + model.width);
       const p = pointAt(points, center);
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
-      visible.push({ model, color, p, angle, depth: Math.abs(center - frontLength / 2) });
+      visible.push({ ...piece, p, angle, depth: Math.abs(center - frontLength / 2) });
     }
     cursor += model.width;
   }
   // Near the sides the string turns away from the viewer. Centres get closer
   // in projection, while a round pearl keeps its diameter and overlaps its neighbours.
   visible.sort((a, b) => b.depth - a.depth);
-  for (const { model, color, p, angle } of visible) {
+  for (const piece of visible) {
+    const { model, color, p, angle, extender } = piece;
     // A charm hangs from its eyelet, even on the sloping sections of the cord.
     const y = p.y + model.height * (.5 - (model.anchor ?? .5));
-    drawBead(ctx, model, color, p.x, y, model.width, model.height, model.anchor ? 0 : angle);
+    drawBead(ctx, model, color, p.x, y, model.width, model.height, model.anchor || extender ? 0 : angle);
+    if (extender) drawExtender(ctx, piece, p.x, y, 1);
   }
   ctx.restore();
   paperTexture(ctx, width, height);

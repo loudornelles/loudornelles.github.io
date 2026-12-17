@@ -1,4 +1,5 @@
 const paths = {
+  extender: '<path d="M2 5h4m6 0h4M9 8v3m0 5v2M19 9v6m-3-3h6"/><circle cx="9" cy="5" r="3"/><circle cx="9" cy="13.5" r="2.5"/><circle cx="9" cy="20" r="2"/>',
   cart: '<path d="M2.5 4h2.8l2.5 11h10.9l2.6-8H6.1M8 15l-1.2 2h12"/><circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/>',
   instagram: '<rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="17.7" cy="6.4" r="1.2" fill="currentColor" stroke="none"/>',
   tiktok: '<path d="M13 3h3a5.4 5.4 0 0 0 5 5v3a8.5 8.5 0 0 1-5-1.8v6a6.3 6.3 0 1 1-6.3-6.3h.5V12a3.3 3.3 0 1 0 2.8 3.2Z" fill="currentColor" stroke="none"/>',
