@@ -47,6 +47,7 @@ let family = 'Todas';
 let swapping = false;
 let toastTimer;
 let activeEdit = null;
+let drag = null;
 const history = [];
 const defaultPalette = [
   ['#F3E6D1','Pérola'],['#E96576','Morango'],['#EFA8BE','Rosa'],['#B497D7','Lavanda'],
@@ -200,9 +201,12 @@ function drawRuler(unit, zero) {
   }
 }
 function drawPreviews() {
+  drag = null;
   const { items, selected, target, neck, threadColor } = state;
   const hits = drawLine($('wire-preview'), items, selected, target, { threadColor });
   const layer = $('wire-pieces');
+  layer.classList.remove('dragging');
+  $('wire-hint').textContent = hits.length > 1 ? 'Arraste para mover' : 'Vista em linha';
   layer.replaceChildren();
   for (const hit of hits) {
     const item = items[hit.index];
@@ -216,6 +220,11 @@ function drawPreviews() {
     button.style.width = hit.width + 'px';
     button.style.height = Math.max(hit.height + 6, 40) + 'px';
     button.onclick = () => selectPiece(hit.index);
+    button.onpointerdown = event => {
+      if (drag || !event.isPrimary || event.button !== 0 || hits.length < 2) return;
+      button.setPointerCapture(event.pointerId);
+      drag = { pointerId: event.pointerId, startX: event.clientX, from: hit.index, hits, to: null };
+    };
     button.onkeydown = event => {
       if (event.key !== 'Delete' && event.key !== 'Backspace') return;
       event.preventDefault();
@@ -346,14 +355,59 @@ function showView() {
   if (!list) drawCatalog();
   render();
 }
-function move(direction) {
-  const i = state.selected, next = i + direction;
-  if (next < 0 || next >= state.items.length) return;
+function reordered(from, to) {
+  const items = state.items.slice();
+  const [bead] = items.splice(from, 1);
+  items.splice(to, 0, bead);
+  return items;
+}
+function move(from, to) {
+  if (!state.items[from] || !state.items[to] || from === to) return;
   mutate(() => {
-    [state.items[i],state.items[next]] = [state.items[next],state.items[i]];
-    state.selected = next;
+    state.items = reordered(from, to);
+    state.selected = to;
   });
 }
+function previewDrag(event) {
+  if (drag?.pointerId !== event.pointerId) return;
+  const { from, hits, startX } = drag;
+  const dx = event.clientX - startX;
+  if (drag.to === null && Math.abs(dx) < 4) return;
+
+  const layer = $('wire-pieces');
+  layer.classList.add('dragging');
+  // Use the original hit regions so beads of different widths don't shift the drop targets.
+  const x = event.clientX - layer.getBoundingClientRect().left;
+  const index = hits.findIndex(hit => x < hit.x + hit.width);
+  const to = index < 0 ? hits.length - 1 : index;
+  if (drag.to !== to) {
+    drag.to = to;
+    drag.items = reordered(from, to);
+    $('wire-hint').textContent = 'Posição ' + (to + 1) + ' de ' + hits.length;
+    drawNeck($('neck-preview'), drag.items, state.target, state.neck, state.threadColor);
+  }
+  const dragX = hits[from].x + hits[from].width / 2 + dx;
+  drawLine($('wire-preview'), drag.items, to, state.target, { threadColor: state.threadColor, dragX });
+}
+function cancelDrag() {
+  if (drag) drawPreviews();
+}
+const wire = $('wire-pieces');
+wire.onpointermove = previewDrag;
+wire.onpointerup = event => {
+  if (drag?.pointerId !== event.pointerId) return;
+  previewDrag(event);
+  const { from, to } = drag;
+  drag = null;
+  if (to === null) return; // A normal click selects the bead.
+  if (to === from) return selectPiece(from);
+  move(from, to);
+  wire.children[to].focus({ preventScroll: true });
+};
+wire.onpointercancel = wire.onlostpointercapture = event => {
+  if (drag?.pointerId === event.pointerId) cancelDrag();
+};
+window.addEventListener('blur', cancelDrag);
 function changeTarget(value) {
   if (!Number.isFinite(value) || value < 15 || value > 150) {
     $('target').value = state.target;
@@ -411,8 +465,8 @@ $('piece-width').onkeydown = event => {
   if (event.key === 'Enter') $('apply-width').click();
 };
 $('quick-remove').onclick = $('remove').onclick = () => removePiece(state.selected);
-$('left').onclick = () => move(-1);
-$('right').onclick = () => move(1);
+$('left').onclick = () => move(state.selected, state.selected - 1);
+$('right').onclick = () => move(state.selected, state.selected + 1);
 $('target-plus').onclick = () => changeTarget(Math.min(150,state.target+1));
 $('target-minus').onclick = () => changeTarget(Math.max(15,state.target-1));
 $('target').onchange = () => changeTarget($('target').valueAsNumber);
@@ -429,6 +483,7 @@ for (const preset of threadPresets) {
 $('export-open').onclick = () => openExport(state.items, state.target, state.neck, state.threadColor);
 $('expand-neck').onclick = () => openNeck(state.items, state.target, state.neck, state.threadColor);
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && drag) { cancelDrag(); return; }
   if (!event.target.closest('input,dialog') && !$('modal').open && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
     event.preventDefault(); undo();
   }

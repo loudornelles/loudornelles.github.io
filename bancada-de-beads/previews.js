@@ -58,7 +58,7 @@ function drawThread(ctx, path, color, width) {
   ctx.restore();
 }
 
-export function drawLine(canvas, items, selectedIndex, targetCm, { exporting = false, threadColor = DEFAULT_THREAD_COLOR } = {}) {
+export function drawLine(canvas, items, selectedIndex, targetCm, { exporting = false, threadColor = DEFAULT_THREAD_COLOR, dragX } = {}) {
   const { ctx, width, height } = surface(canvas);
   const pieces = resolvePieces(items);
   const length = pieces.reduce((sum, piece) => sum + piece.model.width, 0);
@@ -85,6 +85,7 @@ export function drawLine(canvas, items, selectedIndex, targetCm, { exporting = f
 
   let cursor = midpoint - length * unit / 2;
   const regions = [];
+  let lifted;
   for (const { model, color, index } of pieces) {
     const beadWidth = model.width * unit;
     const beadHeight = model.height * unit;
@@ -105,10 +106,18 @@ export function drawLine(canvas, items, selectedIndex, targetCm, { exporting = f
       ctx.stroke();
       ctx.restore();
     }
-    drawBead(ctx, model, color, x, y, beadWidth, beadHeight, angle);
+    if (index === selectedIndex && !exporting && dragX != null) {
+      // Keep the dashed outline at the drop position and paint the moving bead on top.
+      const cx = Math.max(beadWidth / 2, Math.min(width - beadWidth / 2, dragX));
+      const cy = Math.max(beadHeight / 2 + 2, y - 10);
+      lifted = () => drawBead(ctx, model, color, cx, cy, beadWidth, beadHeight, angle);
+    } else {
+      drawBead(ctx, model, color, x, y, beadWidth, beadHeight, angle);
+    }
     regions.push({ x: cursor, y: y - beadHeight / 2, width: beadWidth, height: beadHeight, index });
     cursor += beadWidth;
   }
+  lifted?.();
   ctx.restore();
   return regions;
 }

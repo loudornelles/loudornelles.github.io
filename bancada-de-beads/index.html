@@ -31,9 +31,9 @@
       <section class="card wire-card" aria-labelledby="wire-title">
         <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="string"></i></span><h2 id="wire-title">Fio de montagem</h2></div><div class="actions"><button id="new-wire" class="text-action" title="Começar um fio vazio" aria-label="Começar um fio vazio"><i data-icon="new"></i><span>Novo fio</span></button><button id="undo" class="text-action" title="Desfazer a última alteração"><i data-icon="undo"></i><span>Desfazer</span></button><button id="mirror" class="text-action" title="Acrescentar uma cópia invertida da sequência"><i data-icon="mirror"></i><span>Espelhar</span></button></div></div>
         <div class="wire-board">
-          <div class="board-legend"><span class="micro"><b></b>Vista em linha</span><span class="quantity" id="piece-count"></span></div>
+          <div class="board-legend"><span class="micro"><b></b><span id="wire-hint">Vista em linha</span></span><span class="quantity" id="piece-count"></span></div>
           <canvas id="wire-preview" aria-label="Sequência de contas no fio"></canvas>
-          <div class="hit-layer" id="wire-pieces" role="group" aria-label="Selecionar uma peça do fio"></div>
+          <div class="hit-layer" id="wire-pieces" role="group" aria-label="Selecionar ou mover uma peça do fio"></div>
           <div class="ruler" id="ruler" aria-hidden="true"></div>
         </div>
         <div class="wire-tools">
