@@ -41,10 +41,22 @@
           </div>
         </div>
         <div class="wire-board">
-          <div class="board-legend"><span class="micro"><b></b><span id="wire-hint">Vista em linha</span></span><span class="quantity" id="piece-count"></span></div>
-          <canvas id="wire-preview" aria-label="Sequência de contas no fio"></canvas>
-          <div class="hit-layer" id="wire-pieces" role="group" aria-label="Selecionar ou mover uma peça do fio"></div>
-          <div class="ruler" id="ruler" aria-hidden="true"></div>
+          <div class="board-legend">
+            <span class="micro"><b></b><span id="wire-hint">Vista em linha</span></span>
+            <div id="wire-zoom-tools" hidden>
+              <button type="button" id="pan-left" aria-label="Ver mais à esquerda" hidden><i data-icon="left"></i></button>
+              <button type="button" id="wire-zoom" aria-controls="wire-scroll">Ampliar fio</button>
+              <button type="button" id="pan-right" aria-label="Ver mais à direita" hidden><i data-icon="right"></i></button>
+            </div>
+            <span class="quantity" id="piece-count"></span>
+          </div>
+          <div id="wire-scroll">
+            <div id="wire-stage">
+              <canvas id="wire-preview" aria-label="Sequência de contas no fio"></canvas>
+              <div class="hit-layer" id="wire-pieces" role="group" aria-label="Selecionar ou mover uma peça do fio"></div>
+              <div class="ruler" id="ruler" aria-hidden="true"></div>
+            </div>
+          </div>
         </div>
         <div id="extender-panel" hidden>
           <div class="extender-top">
@@ -94,7 +106,13 @@
     <div class="column col-right">
       <section class="card neck-card" aria-labelledby="neck-title">
         <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="neck"></i></span><h2 id="neck-title">Prévia no pescoço</h2></div><button class="icon-action" id="expand-neck" aria-label="Ampliar prévia no pescoço" title="Ampliar prévia"><i data-icon="expand"></i></button></div>
-        <div class="neck-stage"><canvas id="neck-preview" aria-label="Ilustração frontal do colar no pescoço"></canvas><span class="stage-note">Vista frontal</span></div>
+        <div class="neck-stage">
+          <canvas id="neck-preview" aria-label="Colar visto de frente"></canvas>
+          <div class="neck-views" role="group" aria-label="Vista do colar">
+            <button type="button" id="neck-front" aria-pressed="true">Frente</button>
+            <button type="button" id="neck-back" aria-pressed="false">Costas</button>
+          </div>
+        </div>
         <div class="neck-setting"><label for="neck">Circunferência do pescoço</label><output for="neck" id="neck-value">34 cm</output></div>
         <input type="range" id="neck" min="25" max="60" step="0.5" value="34" aria-label="Circunferência do pescoço em centímetros">
         <div class="range-labels"><span>25 cm</span><span>60 cm</span></div>

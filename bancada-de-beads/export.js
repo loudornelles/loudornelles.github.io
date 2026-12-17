@@ -31,7 +31,11 @@ function lineHeight(items, minimum) {
   return Math.max(minimum, Math.min(1440, Math.ceil(136 + 9 * longest)));
 }
 
-function picture(items, targetCm, neckCm, neckView, threadColor) {
+const labels = { line: 'Fio de montagem', neck: 'No pescoço · Frente', back: 'No pescoço · Costas' };
+const filenames = { line: 'em-linha', neck: 'no-pescoco', back: 'de-costas' };
+
+function picture(items, targetCm, neckCm, view, threadColor) {
+  const neckView = view !== 'line';
   const canvas = document.createElement('canvas');
   canvas.width = 1440;
   canvas.height = neckView ? 1090 : lineHeight(items, 322) + 288;
@@ -47,13 +51,13 @@ function picture(items, targetCm, neckCm, neckView, threadColor) {
   ctx.fillStyle = '#9e546b';
   ctx.textAlign = 'right';
   ctx.font = '26px system-ui, sans-serif';
-  ctx.fillText(neckView ? 'Prévia no pescoço' : 'Fio de montagem', w - 52, 82);
+  ctx.fillText(labels[view], w - 52, 82);
   ctx.textAlign = 'left';
 
   const stage = document.createElement('canvas');
   stage.width = w - 104;
   stage.height = h - 288;
-  if (neckView) drawNeck(stage, items, targetCm, neckCm, threadColor);
+  if (neckView) drawNeck(stage, items, targetCm, neckCm, threadColor, view === 'back');
   else drawLine(stage, items, -1, targetCm, { exporting: true, threadColor });
   ctx.save();
   ctx.beginPath();
@@ -83,14 +87,15 @@ function picture(items, targetCm, neckCm, neckView, threadColor) {
   return canvas;
 }
 
-function open(items, targetCm, neckCm, expanded, threadColor) {
+function open(items, targetCm, neckCm, expanded, threadColor, backView) {
   releasePreview();
   modal.dataset.imageMode = expanded ? 'expanded' : 'export';
   modalTitle.textContent = expanded ? 'Prévia ampliada' : 'Exportar imagem';
   modal.setAttribute('aria-labelledby', 'dialog-title');
   content.innerHTML = `<div class="image-views" role="group" aria-label="Vista da imagem">
       <button type="button" data-view="line">Fio em linha</button>
-      <button type="button" data-view="neck">No pescoço</button>
+      <button type="button" data-view="neck">Frente</button>
+      <button type="button" data-view="back">Costas</button>
     </div>
     <div class="image-preview"></div>
     <div class="image-actions"><span class="image-dimensions"></span><a class="primary image-download" aria-disabled="true">${downloadIcon} Baixar PNG</a></div>
@@ -106,24 +111,24 @@ function open(items, targetCm, neckCm, expanded, threadColor) {
     current = view;
     status.textContent = '';
     for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
-    const canvas = picture(items, targetCm, neckCm, view === 'neck', threadColor);
+    const canvas = picture(items, targetCm, neckCm, view, threadColor);
     let display = canvas;
     if (expanded) {
       display = document.createElement('canvas');
       display.width = 1280;
-      display.height = view === 'neck' ? 960 : lineHeight(items, 410);
-      if (view === 'neck') drawNeck(display, items, targetCm, neckCm, threadColor);
+      display.height = view !== 'line' ? 960 : lineHeight(items, 410);
+      if (view !== 'line') drawNeck(display, items, targetCm, neckCm, threadColor, view === 'back');
       else drawLine(display, items, -1, targetCm, { exporting: true, threadColor });
     }
     display.setAttribute('role', 'img');
-    display.setAttribute('aria-label', (view === 'neck' ? 'Colar sobre a silhueta' : 'Sequência das contas') + ', comprimento-alvo de ' + cm(targetCm));
+    display.setAttribute('aria-label', labels[view] + ', comprimento-alvo de ' + cm(targetCm));
     preview.replaceChildren(display);
     dimensions.textContent = expanded
-      ? 'Alvo ' + cm(targetCm) + (view === 'neck' ? ' · Pescoço ' + cm(neckCm) : '')
+      ? 'Alvo ' + cm(targetCm) + (view !== 'line' ? ' · Pescoço ' + cm(neckCm) : '')
       : `PNG · ${formatNumber.format(canvas.width)} × ${formatNumber.format(canvas.height)} px`;
     link.removeAttribute('href');
     link.setAttribute('aria-disabled', 'true');
-    link.download = `bancada-de-beads-${view === 'neck' ? 'no-pescoco' : 'em-linha'}-${targetCm}cm.png`;
+    link.download = `bancada-de-beads-${filenames[view]}-${targetCm}cm.png`;
     canvas.toBlob(blob => {
       if (token !== generation) return;
       if (activeUrl) URL.revokeObjectURL(activeUrl);
@@ -141,7 +146,7 @@ function open(items, targetCm, neckCm, expanded, threadColor) {
     status.textContent = 'Download da imagem iniciado.';
   });
   if (!modal.open) modal.showModal();
-  render(expanded ? 'neck' : 'line');
+  render(backView ? 'back' : expanded ? 'neck' : 'line');
   if (document.fonts && !document.fonts.check('500 64px "Cormorant Garamond"')) {
     document.fonts.load('500 64px "Cormorant Garamond"').then(() => {
       if (modal.open && link.isConnected) render(current);
@@ -149,10 +154,10 @@ function open(items, targetCm, neckCm, expanded, threadColor) {
   }
 }
 
-export function openExport(items, targetCm, neckCm, threadColor) {
-  open(items, targetCm, neckCm, false, threadColor);
+export function openExport(items, targetCm, neckCm, threadColor, backView) {
+  open(items, targetCm, neckCm, false, threadColor, backView);
 }
 
-export function openNeck(items, targetCm, neckCm, threadColor) {
-  open(items, targetCm, neckCm, true, threadColor);
+export function openNeck(items, targetCm, neckCm, threadColor, backView) {
+  open(items, targetCm, neckCm, true, threadColor, backView);
 }

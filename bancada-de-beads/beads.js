@@ -617,6 +617,112 @@ function extender(ctx, color) {
   shape(ctx, 'M26 -25 L35 -34', null, mix(color, dark, .6), 2);
 }
 
+function bellFlower(ctx, color) {
+  const rim = mix(color, dark, .28);
+  // The far petals curl down behind the opening of the bell.
+  shape(ctx, 'M-44 24 Q-39 43 -24 37 Q-13 54 1 41 Q19 52 27 36 Q43 41 45 24 Q16 -15 -44 24Z',
+    linear(ctx, 0, 8, 0, 46, [[0, rim], [.55, color], [1, mix(color, white, .57)]]), rim, 1);
+  shape(ctx, 'M-37 25 Q-31 36 -21 32 Q-10 47 0 35 Q14 44 22 31 Q33 34 40 24 Q4 -8 -37 25Z',
+    mix(color, dark, .26));
+  const bell = 'M-47 22 C-43 10 -33 6 -31 -17 Q-27 -45 -2 -47 Q27 -48 32 -16 C34 6 46 12 47 24 Q42 36 29 24 Q18 13 10 27 Q-4 46 -16 24 Q-25 15 -33 25 Q-44 35 -47 22Z';
+  shape(ctx, bell, radial(ctx, -16, -27, 0, -2, -4, 57, [
+    [0, mix(color, white, .74)], [.34, mix(color, white, .35)], [.67, color], [1, rim],
+  ]), rim, 1.1);
+  shape(ctx, 'M-6 -43 C-30 -24 -14 -2 -40 24 Q-25 10 -16 21 Q-8 40 5 31 C-15 22 -22 -3 -6 -43Z', '#fffcff45');
+  shape(ctx, 'M4 -42 Q21 -21 16 18 Q30 10 40 23 C20 1 31 -28 4 -42Z', '#fff6fb39');
+  shape(ctx, 'M-41 25 Q-25 6 -14 24 Q-3 40 8 25 Q18 6 35 25', null, '#fff9', 2.1);
+  ellipse(ctx, -1, -44, 5.2, 1.9, mix(color, dark, .44));
+  glaze(ctx, -16, -28, 12, 7, .73, -.75);
+  glaze(ctx, 12, -6, 6, 16, .34, -.24);
+}
+
+function tinyLeaf(ctx, color) {
+  const rim = mix(color, dark, .56);
+  const leaf = 'M0 -42 C-27 -36 -49 -19 -43 4 Q-42 26 0 48 Q41 28 44 2 C49 -19 28 -36 0 -42Z';
+  shape(ctx, leaf, linear(ctx, -41, -17, 37, 18, [
+    [0, rim], [.24, mix(color, white, .53)], [.46, color], [.58, rim],
+    [.84, mix(color, white, .34)], [1, color],
+  ]), rim, 1.8);
+  shape(ctx, 'M0 -35 Q-5 4 0 43', null, rim, 4);
+  shape(ctx, 'M3 -33 Q-2 4 3 40', null, '#fff7be', 2.2);
+  for (const sign of [-1, 1]) {
+    ctx.save();
+    ctx.scale(sign, 1);
+    for (const [start, tip] of [[-15, 22], [0, 35], [14, 38], [28, 26]]) {
+      const branch = 'M2 ' + start + ' Q16 ' + (start - 4) + ' ' + tip + ' ' + (start - 14);
+      shape(ctx, branch, null, rim, 3.2);
+      ctx.save();
+      ctx.translate(0, 1.9);
+      shape(ctx, branch, null, '#fff9cecf', 1.8);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  eyelet(ctx, -39, color);
+  glaze(ctx, -25, -19, 15, 6, .85, -.49);
+  glaze(ctx, 18, 24, 9, 4, .79, -.65);
+}
+
+function glassSphere(ctx, color) {
+  const edge = mix(color, dark, .49);
+  ellipse(ctx, 0, 0, 48, 48, edge);
+  ellipse(ctx, 0, 0, 46.5, 46.5, radial(ctx, 6, 11, 1, 0, 0, 47, [
+    [0, mix(color, white, .64)], [.43, color], [.78, mix(color, dark, .29)],
+    [.93, mix(color, white, .25)], [1, edge],
+  ]));
+  // The horizontal bore refracts the silver wire, with darker ends at the rim.
+  shape(ctx, 'M-47 -6 Q-4 -12 47 -5 L47 6 Q0 13 -47 6Z', linear(ctx, 0, -8, 0, 8, [
+    [0, edge], [.32, mix(color, white, .84)], [.48, mix(color, '#716879', .69)],
+    [.72, color], [1, mix(color, white, .7)],
+  ]));
+  for (const x of [-45, 45]) ellipse(ctx, x, 0, 2.8, 6.7, edge);
+  shape(ctx, 'M-38 14 Q-22 30 12 21 Q-7 44 -27 31Z', '#fff6');
+  shape(ctx, 'M26 -25 Q46 -6 25 23 Q31 -3 21 -21Z', '#fff7');
+  glaze(ctx, -18, -24, 22, 14, .92, -.56);
+  shape(ctx, 'M-33 -23 Q-27 -36 -12 -37 L-9 -29 Q-23 -26 -27 -17Z', '#fffd');
+  ellipse(ctx, -7, -37, 3, 1.7, white, -.2);
+  glaze(ctx, 16, 31, 18, 7, .86, -.56);
+}
+
+function metalLoop(ctx, color, path) {
+  shape(ctx, path, null, mix(color, dark, .73), 9);
+  shape(ctx, path, null, metal(ctx, color), 6);
+  shape(ctx, path, null, '#fffc', 1.6);
+}
+
+function linkPair(ctx, color) {
+  // One link turns slightly away. Repeat the near arc to interlock the pair.
+  const near = new Path2D();
+  near.ellipse(-19, 0, 26, 27, 0, 0, Math.PI * 2);
+  metalLoop(ctx, color, near);
+  const far = new Path2D();
+  far.ellipse(19, 0, 26, 17, -.21, 0, Math.PI * 2);
+  metalLoop(ctx, color, far);
+  const overlap = new Path2D();
+  overlap.ellipse(-19, 0, 26, 27, 0, .12, 1.25);
+  metalLoop(ctx, color, overlap);
+}
+
+function clasp(ctx, color) {
+  // The hook on the first piece faces the final jump ring at the seam.
+  ctx.scale(-1, 1);
+  const edge = mix(color, dark, .66);
+  const finish = metal(ctx, color);
+  const loop = new Path2D();
+  loop.ellipse(-38, 0, 7, 15, 0, 0, Math.PI * 2);
+  metalLoop(ctx, color, loop);
+  shape(ctx, 'M-8 8 L-11 33 Q-17 34 -15 43 Q-12 49 -7 44 L4 20Z', finish, edge, 1.7);
+  shape(ctx, 'M-30 -6 Q-14 -44 21 -42 C42 -42 55 -4 43 20 Q39 30 30 33 L28 17 C43 6 35 -26 19 -22 C4 -20 2 -3 3 15 L-7 27 Q-24 25 -30 9Z',
+    finish, edge, 2.1);
+  shape(ctx, 'M-7 15 L30 17 L32 32 L-10 30Z', linear(ctx, 0, 15, 0, 32, [
+    [0, color], [.4, mix(color, white, .84)], [.8, color], [1, edge],
+  ]), edge, 1.6);
+  shape(ctx, 'M-21 -10 Q-4 -37 21 -37 Q37 -37 43 -9', null, '#fffD', 2.5);
+  ellipse(ctx, -15, 2, 6, 11, edge);
+  ellipse(ctx, -15, 1, 4.8, 9.7, finish);
+  glaze(ctx, -16, -4, 3, 4, .93);
+}
+
 // Coordinates here are in mm, relative to the ring centre.
 export function drawPin(ctx, color, radius, height) {
   const finish = linear(ctx, -1, 0, 1, 0, [
@@ -632,6 +738,7 @@ export function drawPin(ctx, color, radius, height) {
 }
 
 const painters = {
+  bellFlower, tinyLeaf, glassSphere, linkPair, clasp,
   auroraDrop, fanLeaf, filigree, ricePearl, apple, lemon, goldFlakes, eyePins, jumpRings, extender,
   pearl, strawberry, crystal, spacer, heart, cube, drop, seed,
   facetedDrop, leaf, blossom, butterfly, raspberry,

@@ -149,6 +149,21 @@ export const CATALOG = [
     pack: '60 pingentes de estrela de aço inox',
     shopUrl: 'https://onelink.shein.com/64/6bd6rr4pulbn?ismg_ol=JuBsDMPYHfB_01_KOC-C',
   },
+  // Peças da gargantilha Lou. As medidas das fotos são aproximadas.
+  { id: 'pink-sphere', name: 'Esfera de vidro', shape: 'glassSphere', family: 'Cristais',
+    width: 5, height: 5, color: '#DB99C5', estimated: true },
+  { id: 'bell-flower', name: 'Campânula', shape: 'bellFlower', family: 'Pingentes',
+    width: 10, height: 8, color: '#D8A8E5', estimated: true, anchor: .08 },
+  { id: 'tiny-leaf', name: 'Folhinha', shape: 'tinyLeaf', family: 'Pingentes',
+    width: 5, height: 8, color: '#BCB65C', estimated: true, anchor: .08 },
+  { id: 'eye-link', name: 'Elo pequeno', shape: 'extender', family: 'Metálicas',
+    width: 2, height: 2.5, color: '#B6BCC5', estimated: true },
+  { id: 'jump-link', name: 'Argola', shape: 'extender', family: 'Metálicas',
+    width: 5, height: 5, color: '#B6BCC5', estimated: true },
+  { id: 'link-pair', name: 'Elo duplo', shape: 'linkPair', family: 'Metálicas',
+    width: 5, height: 3, color: '#B6BCC5', estimated: true },
+  { id: 'clasp', name: 'Fecho lagosta', shape: 'clasp', family: 'Metálicas',
+    width: 10, height: 5, color: '#B6BCC5', estimated: true },
 ];
 
 // As ferragens são materiais de montagem. Não ocupam posições na sequência.

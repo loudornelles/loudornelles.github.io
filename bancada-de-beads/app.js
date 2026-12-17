@@ -55,6 +55,8 @@ function numberInRange(n, min, max, fallback) {
   return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
 }
 let state = readDraft();
+let backView = false;
+let zoomed = false;
 let family = 'Todas';
 let swapping = false;
 let toastTimer;
@@ -92,14 +94,35 @@ function undo() {
   finishChange();
   notify('Última alteração desfeita.');
 }
-function applyPreset(preset) {
-  mutate(() => {
-    // Every bead, including mirrored pieces, gets its own editable copy.
-    state.items = restorePieces(preset.items);
-    state.target = preset.target;
-    state.threadColor = preset.threadColor;
-    setSelection(Math.floor(state.items.length / 2), -1, false);
-  });
+function presetFor(model, neck = state.neck) {
+  return model.fit ? { ...model, ...model.fit(neck) } : model;
+}
+function matchesPreset(preset) {
+  return state.target === preset.target && state.threadColor === preset.threadColor
+    && state.items.length === preset.items.length && JSON.stringify(state.items) === JSON.stringify(preset.items);
+}
+function fittedModel() {
+  if (state.neck !== state.target) return;
+  return PRESETS.find(model => model.fit && matchesPreset(presetFor(model)));
+}
+function loadPreset(preset) {
+  // Every bead, including mirrored pieces, gets its own editable copy.
+  state.items = restorePieces(preset.items);
+  state.target = preset.target;
+  state.threadColor = preset.threadColor;
+  setSelection(preset.center ?? Math.floor(state.items.length / 2), -1, false);
+}
+function resizeNeck(neck) {
+  // Only resize an unmodified template. A user's custom pattern must never be replaced.
+  const fitted = fittedModel();
+  state.neck = neck;
+  if (fitted) loadPreset(presetFor(fitted));
+}
+function applyPreset(model) {
+  const preset = presetFor(model);
+  backView = false;
+  zoomed = false;
+  mutate(() => loadPreset(preset));
   notify('Modelo ' + preset.name + ' aplicado. Desfazer recupera a montagem anterior.');
 }
 
@@ -113,11 +136,13 @@ function closePresets(returnFocus = false) {
 function openPresets(last = false) {
   presetMenu.hidden = false;
   presetToggle.setAttribute('aria-expanded', 'true');
-  const current = JSON.stringify(state.items);
-  PRESETS.forEach((preset, index) => {
+  PRESETS.forEach((model, index) => {
+    const preset = presetFor(model);
     const option = presetMenu.children[index];
-    const active = state.target === preset.target && state.threadColor === preset.threadColor
-      && current === JSON.stringify(preset.items);
+    const active = matchesPreset(preset);
+    const count = preset.items.filter(item => item.children).length;
+    const detail = model.fit ? ' · rente ao pescoço' : count ? ' · ' + count + (count === 1 ? ' extensor' : ' extensores') : '';
+    option.querySelector('.preset-copy span').textContent = fmt.format(preset.target) + ' cm' + detail;
     option.setAttribute('aria-disabled', String(active));
     option.querySelector('.preset-status').textContent = active ? 'Em uso' : '';
   });
@@ -133,9 +158,6 @@ function setupPresets() {
     option.tabIndex = -1;
     option.innerHTML = '<canvas aria-hidden="true"></canvas><span class="preset-copy"><strong></strong><span></span></span><span class="preset-status"></span>';
     option.querySelector('strong').textContent = preset.name;
-    const count = preset.items.filter(item => item.children).length;
-    option.querySelector('.preset-copy span').textContent = fmt.format(preset.target) + ' cm' +
-      (count ? ' · ' + count + (count === 1 ? ' extensor' : ' extensores') : '');
     option.onclick = () => {
       closePresets(true);
       if (option.getAttribute('aria-disabled') !== 'true') applyPreset(preset);
@@ -144,7 +166,8 @@ function setupPresets() {
   });
   new ResizeObserver(() => {
     if (presetMenu.hidden) return;
-    PRESETS.forEach((preset, index) => {
+    PRESETS.forEach((model, index) => {
+      const preset = presetFor(model);
       const thumb = presetMenu.children[index].querySelector('canvas');
       const items = preset.preview ? preset.items.slice(...preset.preview) : preset.items;
       drawLine(thumb, items, -1, preset.target, { threadColor: preset.threadColor });
@@ -376,10 +399,18 @@ function drawPreviews() {
   drag = null;
   const { items, selected, selectedChild, target, neck, threadColor } = state;
   const canvas = $('wire-preview');
-  const board = canvas.parentElement;
+  const board = canvas.closest('.wire-board');
+  const viewport = $('wire-scroll');
+  const { mm } = strandSize(items);
+  const canZoom = mm * 3 > viewport.clientWidth;
+  if (!canZoom) zoomed = false;
+  $('wire-zoom-tools').hidden = !canZoom;
+  $('wire-zoom').textContent = zoomed ? 'Ver fio inteiro' : 'Ampliar fio';
+  $('pan-left').hidden = $('pan-right').hidden = !zoomed;
+  $('wire-stage').style.width = zoomed ? Math.min(3200, Math.ceil(mm * 4.6 + 64)) + 'px' : '100%';
   const longest = items.reduce((max, item) => Math.max(max, extenderHeight(item)), 0);
   if (longest) {
-    const unit = Math.min(4.6, canvas.clientWidth * .9 / strandSize(items).mm);
+    const unit = Math.min(4.6, canvas.clientWidth * .9 / mm);
     const height = Math.min(360, Math.max(100, Math.ceil(45 + unit * (longest + 7))));
     board.style.setProperty('--stage-height', height + 'px');
   }
@@ -395,7 +426,19 @@ function drawPreviews() {
   }
   const unit = hits.length ? hits[0].width / modelFor(items[0]).width : 4;
   drawRuler(unit, hits.length ? hits[0].x : 0);
-  drawNeck($('neck-preview'), items, target, neck, threadColor);
+  if (zoomed && hits[selected]) {
+    const center = hits[selected].x + hits[selected].width / 2;
+    if (center < viewport.scrollLeft || center > viewport.scrollLeft + viewport.clientWidth) {
+      viewport.scrollLeft = center - viewport.clientWidth / 2;
+    }
+  }
+  renderNeck(items);
+}
+function renderNeck(items = state.items) {
+  $('neck-front').setAttribute('aria-pressed', String(!backView));
+  $('neck-back').setAttribute('aria-pressed', String(backView));
+  $('neck-preview').setAttribute('aria-label', backView ? 'Colar visto de costas' : 'Colar visto de frente');
+  drawNeck($('neck-preview'), items, state.target, state.neck, state.threadColor, backView);
 }
 function updateExtender() {
   $('extender-panel').hidden = !state.onExtender;
@@ -542,7 +585,8 @@ function render() {
   $('length-progress').setAttribute('aria-valuemax','100');
   $('length-progress').setAttribute('aria-valuenow', String(Math.round(percent)));
   $('length-progress').setAttribute('aria-valuetext', prefix + fmt.format(mm/10) + ' cm ocupados de ' + state.target + ' cm');
-  let estimate = 'Simulação aproximada do caimento.';
+  const fitted = fittedModel();
+  let estimate = fitted ? fitted.name + ' acompanha a medida do pescoço até você editar o modelo.' : 'Simulação aproximada do caimento.';
   if (difference < 0) estimate = 'As contas excedem o alvo. A prévia usa ' + fmt.format(mm/10) + ' cm.';
   if (Math.max(mm/10, state.target) < state.neck) estimate = 'O fio é curto para fechar neste pescoço.';
   $('estimate').lastElementChild.textContent = estimate;
@@ -610,7 +654,7 @@ function previewDrag(event) {
     drag.to = to;
     drag.items = reordered(from, to, parent);
     $('wire-hint').textContent = 'Posição ' + (to + 1) + ' de ' + hits.length;
-    drawNeck($('neck-preview'), drag.items, state.target, state.neck, state.threadColor);
+    renderNeck(drag.items);
   }
   const hit = hits[from];
   const lift = vertical
@@ -650,6 +694,20 @@ insertIcons();
 setupCatalog();
 setupPalette();
 setupPresets();
+$('wire-zoom').onclick = () => {
+  zoomed = !zoomed;
+  drawPreviews();
+  if (zoomed) {
+    const button = wire.children[state.selected];
+    $('wire-scroll').scrollLeft = button.offsetLeft + (button.offsetWidth - $('wire-scroll').clientWidth) / 2;
+  }
+};
+for (const [id, direction] of [['pan-left', -1], ['pan-right', 1]]) {
+  $(id).onclick = () => {
+    const viewport = $('wire-scroll');
+    viewport.scrollLeft += direction * viewport.clientWidth * .75;
+  };
+}
 $('add-extender').onclick = addExtender;
 $('finish-extender').onclick = $('catalog-finish').onclick = finishExtender;
 $('new-wire').onclick = () => {
@@ -707,7 +765,9 @@ $('target-plus').onclick = () => changeTarget(Math.min(150,state.target+1));
 $('target-minus').onclick = () => changeTarget(Math.max(15,state.target-1));
 $('target').onchange = () => changeTarget($('target').valueAsNumber);
 $('target').onkeydown = event => { if (event.key === 'Enter') $('target').blur(); };
-liveSetting($('neck'), Number, () => state.neck, value => { state.neck = value; });
+liveSetting($('neck'), Number, () => state.neck, resizeNeck);
+$('neck-front').onclick = () => { backView = false; renderNeck(); };
+$('neck-back').onclick = () => { backView = true; renderNeck(); };
 liveSetting($('thread-color'), value => value.toUpperCase(), () => state.threadColor, value => { state.threadColor = value; });
 for (const preset of threadPresets) {
   preset.style.setProperty('--swatch', preset.value);
@@ -716,8 +776,8 @@ for (const preset of threadPresets) {
     mutate(() => { state.threadColor = preset.value; });
   };
 }
-$('export-open').onclick = () => openExport(state.items, state.target, state.neck, state.threadColor);
-$('expand-neck').onclick = () => openNeck(state.items, state.target, state.neck, state.threadColor);
+$('export-open').onclick = () => openExport(state.items, state.target, state.neck, state.threadColor, backView);
+$('expand-neck').onclick = () => openNeck(state.items, state.target, state.neck, state.threadColor, backView);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !presetMenu.hidden) { closePresets(true); return; }
   if (event.key === 'Escape' && drag) { cancelDrag(); return; }
@@ -731,6 +791,6 @@ let resized;
 new ResizeObserver(() => {
   cancelAnimationFrame(resized);
   resized = requestAnimationFrame(() => { if (!$('bench-view').hidden) { drawPreviews(); updateEditor(); } });
-}).observe($('wire-preview'));
+}).observe($('wire-scroll'));
 save();
 showView();

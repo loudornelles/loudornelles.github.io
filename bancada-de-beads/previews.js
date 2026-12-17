@@ -171,9 +171,9 @@ export function drawLine(canvas, items, selectedIndex, targetCm, {
   return regions;
 }
 
-// A front half-loop in millimetres. The side view has both depth (the
-// neck radius) and vertical drop. Distances for the beads use all 3 axes.
-function frontLoop(radius, drop) {
+// A half-loop in millimetres. The front can hang lower than the rear.
+// Distances for the beads use all three axes before projection.
+function halfLoop(radius, drop) {
   const samples = [];
   let distance = 0;
   for (let i = 0; i <= 180; i++) {
@@ -186,18 +186,16 @@ function frontLoop(radius, drop) {
   return samples;
 }
 
-function fitLoop(radius, circumference) {
-  // The rear half rests against the back of the neck.
-  const frontLength = Math.max(PI * radius, circumference - PI * radius);
+function fitDrop(radius, frontLength) {
+  if (frontLength <= PI * radius) return 0;
   let low = 0;
   let high = frontLength;
   for (let i = 0; i < 17; i++) {
     const drop = (low + high) / 2;
-    if (frontLoop(radius, drop).at(-1).distance < frontLength) low = drop;
+    if (halfLoop(radius, drop).at(-1).distance < frontLength) low = drop;
     else high = drop;
   }
-  const drop = (low + high) / 2;
-  return { points: frontLoop(radius, drop), drop };
+  return (low + high) / 2;
 }
 
 function pointAt(points, distance) {
@@ -236,7 +234,50 @@ function paperTexture(ctx, width, height) {
   ctx.fillRect(0, 0, width, height);
 }
 
-function drawFigure(ctx, radius) {
+function drawNape(ctx, r) {
+  // The nape is seen from just above the shoulders.
+  const shadow = ctx.createLinearGradient(0, 10, 0, 63);
+  shadow.addColorStop(0, 'rgba(138,80,65,.22)');
+  shadow.addColorStop(1, 'rgba(191,123,92,0)');
+  ctx.fillStyle = shadow;
+  ctx.fillRect(-r, 0, r * 2, 63);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    // The trapezius widens out from the base of the neck.
+    const shoulder = r + 81;
+    wash(ctx, `M ${r * .64} 12 Q ${r * .47} 57 25 68
+      C 43 89 ${shoulder - 33} 93 ${shoulder} 113 L ${shoulder} 78 L ${r} 12 Z`, 'rgba(176,105,87,.08)');
+    ink(ctx, `M ${r * .52} 18 C ${r * .55} 36 ${r * .41} 64 16 79`, 'rgba(159,100,83,.29)', .65);
+    ink(ctx, `M ${r * .72} 64 C ${r * .84} 82 ${r + 20} 86 ${shoulder - 24} 100`, 'rgba(255,249,231,.5)', 1.45);
+    // A light wash along the top of each shoulder blade.
+    wash(ctx, `M 29 129 C 46 119 96 110 ${shoulder} 123
+      C 98 119 56 138 35 176 Q 39 146 29 129`, 'rgba(175,115,95,.066)');
+    ink(ctx, 'M 27 128 Q 52 115 95 118 M 31 134 Q 37 150 33 171', 'rgba(161,107,89,.24)', .65);
+    ctx.restore();
+  }
+  ink(ctx, 'M -4 77 Q 0 81 4 77 M 0 92 C -3 112 3 136 0 162', 'rgba(161,107,89,.27)', .8);
+  ink(ctx, 'M -2 89 C -5 110 1 136 -3 153', 'rgba(255,247,227,.43)', 1.5);
+
+  // A softly scalloped hairline with a few loose pencil strokes.
+  const hair = `M ${-r} -5 H ${r} V 16 Q ${r * .80} 14 ${r * .68} 23
+    C ${r * .49} 12 ${r * .26} 24 2 21 C -13 19 ${-r * .43} 14 ${-r * .64} 24
+    Q ${-r * .81} 15 ${-r} 15 Z`;
+  const tint = ctx.createLinearGradient(0, 0, 0, 24);
+  tint.addColorStop(0, '#936958');
+  tint.addColorStop(1, '#b98871');
+  wash(ctx, hair, tint);
+  ink(ctx, hair, '#a37762', .7);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ink(ctx, `M ${r * .64} -3 Q ${r * .88} 12 ${r * .64} 27 M ${r * .38} 1 Q ${r * .55} 14 ${r * .42} 21`, 'rgba(116,77,64,.48)', .65);
+    ink(ctx, `M ${r * .55} -2 Q ${r * .74} 7 ${r * .65} 18 M ${r * .13} 5 Q ${r * .24} 13 2 19`, 'rgba(255,221,191,.34)', .8);
+    ctx.restore();
+  }
+}
+
+function drawFigure(ctx, radius, back) {
   // The illustration is drafted in millimetres, in the same coordinates as
   // the necklace. Vary the neck width without stretching the shoulder anatomy.
   const r = radius;
@@ -262,6 +303,12 @@ function drawFigure(ctx, radius) {
   wash(ctx, outline, skin);
   ctx.save();
   ctx.clip(new Path2D(outline));
+  if (back) {
+    drawNape(ctx, r);
+    ctx.restore();
+    ink(ctx, outline, '#be9785', 0.78);
+    return;
+  }
   const shadow = ctx.createLinearGradient(-r, 45, r * 0.85, 60);
   shadow.addColorStop(0, 'rgba(181,115,91,.19)');
   shadow.addColorStop(0.58, 'rgba(211,150,122,.095)');
@@ -298,13 +345,20 @@ function drawFigure(ctx, radius) {
   ink(ctx, 'M -23.2 22.7 Q -14.7 28.7 -4.6 30.1', 'rgba(179,128,108,.24)', 0.48);
 }
 
-export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_THREAD_COLOR) {
+export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_THREAD_COLOR, back = false) {
   const { ctx, width, height } = surface(canvas);
   const pieces = resolvePieces(items);
   const radius = Math.max(1, neckCm * 10 / (2 * PI));
   const occupied = pieces.reduce((sum, { model }) => sum + model.width, 0);
-  const { points, drop } = fitLoop(radius, Math.max(occupied, targetCm * 10));
-  const frontLength = points.at(-1).distance;
+  const rearLength = PI * radius;
+  const circumference = Math.max(occupied, targetCm * 10, 2 * rearLength);
+  const frontLength = circumference - rearLength;
+  const drop = fitDrop(radius, frontLength);
+  const points = halfLoop(radius, back ? 0 : drop);
+  // A slight viewing angle gives even a snug loop some depth. This only
+  // changes screen positions, never the physical lengths along the wire.
+  const tilt = Math.min(.08, 5 / radius) * (back ? 1 : Math.max(0, 1 - drop / 24));
+  for (const p of points) p.y += tilt * p.z;
   const anchorY = 44;
   const clearance = pieces.reduce((max, { model, extender }) =>
     Math.max(max, (extender?.height ?? model.height * (1 - (model.anchor ?? .5))) + 2), 18);
@@ -318,7 +372,7 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
   ctx.fillRect(0, 0, width, height);
   ctx.translate(width / 2, 0);
   ctx.scale(scale, scale);
-  drawFigure(ctx, radius);
+  drawFigure(ctx, radius, back);
 
   ctx.translate(0, anchorY);
   const thread = new Path2D();
@@ -327,16 +381,21 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
   drawThread(ctx, thread, threadColor, 1.15);
 
   const visible = [];
-  let cursor = (frontLength - occupied) / 2;
+  // Measure from the centre front. On the rear arc the first bead is
+  // right of the seam, the last is left, and any spare wire lies between.
+  let cursor = -occupied / 2;
   for (const piece of pieces) {
     const { model } = piece;
-    const center = cursor + model.width / 2;
-    if (center >= 0 && center <= frontLength) {
-      const a = pointAt(points, cursor);
-      const b = pointAt(points, cursor + model.width);
+    const offset = cursor + model.width / 2;
+    const onRear = Math.abs(offset) > frontLength / 2;
+    if (onRear === back) {
+      const distance = back ? offset - Math.sign(offset) * circumference / 2 : offset;
+      const center = distance + (back ? rearLength : frontLength) / 2;
+      const a = pointAt(points, center - model.width / 2);
+      const b = pointAt(points, center + model.width / 2);
       const p = pointAt(points, center);
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
-      visible.push({ ...piece, p, angle, depth: Math.abs(center - frontLength / 2) });
+      visible.push({ ...piece, p, angle, depth: Math.abs(distance) });
     }
     cursor += model.width;
   }

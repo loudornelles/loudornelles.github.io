@@ -1,3 +1,5 @@
+import { strandSize } from './beads.js';
+
 // As peças de cada lado seguem a ordem da ponta até o centro.
 const pearl = { modelId: 'pearl', color: '#F9F1DF' };
 const crystal = { modelId: 'crystal', color: '#CCD1DE' };
@@ -28,5 +30,55 @@ const emily = {
   preview: [7, 20]
 };
 
+// Lou é montada a partir da framboesa central. As duas metades variam
+// levemente de tom, como as flores translúcidas da referência.
+const metal = modelId => ({ modelId, color: silver });
+const eye = metal('eye-link');
+const pair = metal('link-pair');
+const ring = metal('jump-link');
+const pink = { modelId: 'pink-sphere', color: '#DB99C5' };
+const faceted = { modelId: 'aurora-glass', color: '#F0BEDC', width: 4 };
+const charm = (modelId, color) => ({ modelId: 'extender', color: silver, width: 5, children: [{ modelId, color }] });
+const leaf = charm('tiny-leaf', '#BDB459');
+const fruit = extender({ modelId: 'glass-raspberry', color: '#9555A4' });
+
+function flowers(right) {
+  const blossom = charm('plum-blossom', right ? '#F2B5C8' : '#D980AB');
+  const bell = charm('bell-flower', right ? '#CB84D6' : '#E3BDE3');
+  return [blossom, leaf, bell, leaf, blossom, leaf].flatMap((pendant, i) =>
+    [eye, i < 2 ? faceted : pink, eye, pendant]);
+}
+const front = [...flowers(false).reverse(), fruit, ...flowers(true)];
+const start = [metal('clasp'), leaf];
+const end = [leaf, pair, ring];
+const fixedLength = strandSize([...start, ...front, ...end]).mm;
+
+function backChain(mm) {
+  // Distribui a sobra em elos e esferas de tamanhos fixos, sem esticar as peças.
+  const repeat = [pair, pink, ring];
+  const step = strandSize(repeat).mm;
+  const chain = [];
+  while (step > 0 && mm >= step) {
+    chain.push(...repeat);
+    mm -= step;
+  }
+  if (mm >= 10) chain.push(pair, pink);
+  else if (mm >= 5) chain.push(pair);
+  if (mm % 5 >= 2.5) chain.push({ ...eye, width: 2.5 });
+  return chain;
+}
+
+export const lou = {
+  id: 'lou',
+  name: 'Lou',
+  threadColor: silver,
+  fit(neck) {
+    const chain = backChain((neck * 10 - fixedLength) / 2);
+    const items = [...start, ...chain.slice().reverse(), ...front, ...chain, ...end];
+    const center = items.indexOf(fruit);
+    return { items, target: neck, center, preview: [center - 12, center + 13] };
+  }
+};
+
 // A ordem desta lista define a ordem no menu. O recorte da miniatura é opcional.
-export const PRESETS = [emily];
+export const PRESETS = [emily, lou];

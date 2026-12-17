@@ -59,6 +59,8 @@ body:has(#modal[open]) { overflow: hidden; }
 .image-status:not(:empty) { margin-top: 10px; }
 @media (max-width: 580px) {
   #modal { padding: 17px; border-radius: 16px; }
+  .image-views { display:flex; }
+  .image-views button { flex:1; padding:0 3px; font-size:12px; }
   .dialog-head h2 { font-size: 28px; }
   .image-actions { flex-wrap: wrap; }
 }
